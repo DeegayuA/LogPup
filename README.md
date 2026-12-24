@@ -16,6 +16,7 @@ LogPup is an internal engineering ops HQ for a small studio: track every app you
 - **Project managers and leads** — Project managers and tech leads run their own projects: create and edit sprints, edit tasks, add or remove people, edit project details and archive — scoped to the projects they hold (`app_role_history` pm/lead); admins keep every right. Per-project change policy (`auto_save` today; `lead_approval` routing through the approvals queue lands with migration 0072).
 - **Per-user Gemini keys** — each user brings their own free-tier key (up to 5); requests roll across active keys on rate limits; keys are AES-256-GCM encrypted at rest.
 - **Rates admin** (`/admin/rates`) — role rate cards, per-person overrides, and project contract/subscription value, as-of intervals rather than editable numbers; gated on `finance.view` (admin/superadmin only), amounts never written to the activity log or reachable from ⌘K search.
+- **Reports** — one page (sidebar, under Progress; same access as Progress) for every work-log report: a progress report (team → person → day, every entry with its project, task and note, leave and "No entry" shown inline, same-work days merged, project roll-up), an hours summary grouped by person, project, team, employment type or category (logged vs expected hours, days logged, days missed, leave days), all entries, a leave report and missing work logs. Day, week or month; filter by person or project; print / save as PDF and Excel (CSV) export.
 
 ## Stack
 

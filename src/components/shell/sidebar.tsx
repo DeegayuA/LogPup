@@ -17,7 +17,7 @@ import { VersionBadge } from '@/components/shell/version-badge'
 import { AttendanceAppButton } from '@/components/shell/attendance-app-button'
 import { AltaVisionLogo } from '@/components/brand/alta-vision-logo'
 import { InstallButton } from '@/features/pwa/pwa'
-import { ADMIN_SECTION_ICONS, navItems, progressNavItem } from '@/components/shell/nav-items'
+import { ADMIN_SECTION_ICONS, navItems, progressNavItem, reportsNavItem } from '@/components/shell/nav-items'
 import { SIDEBAR_NAV_ID, sidebarToggleLabel, type SidebarState } from '@/components/shell/sidebar-model'
 import { toggleSidebar, useSidebarState } from '@/components/shell/sidebar-store'
 import {
@@ -356,6 +356,16 @@ export function Sidebar({
             hint={progressNavItem.key}
             collapsed={collapsed}
             active={pathname.startsWith(progressNavItem.href)}
+          />
+        ) : null}
+        {canSeeProgress ? (
+          <NavLink
+            href={reportsNavItem.href}
+            label={reportsNavItem.label}
+            icon={reportsNavItem.icon}
+            hint={reportsNavItem.key}
+            collapsed={collapsed}
+            active={pathname.startsWith(reportsNavItem.href)}
           />
         ) : null}
 

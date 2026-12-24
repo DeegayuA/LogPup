@@ -1,5 +1,11 @@
 import { it, expect } from 'vitest'
-import { adminNavItems, getVisibleNavItems, navItems, progressNavItem } from './nav-items'
+import {
+  adminNavItems,
+  getVisibleNavItems,
+  navItems,
+  progressNavItem,
+  reportsNavItem,
+} from './nav-items'
 
 it('non-admin sees only the primary nav items', () => {
   expect(getVisibleNavItems(false)).toEqual(navItems)
@@ -30,7 +36,7 @@ it('progress stays out of the nav for a seat that was not granted it', () => {
 
 it('a granted seat gets progress after the workspace rows and before Manage', () => {
   const items = getVisibleNavItems(true, true)
-  expect(items).toEqual([...navItems, progressNavItem, ...adminNavItems])
+  expect(items).toEqual([...navItems, progressNavItem, reportsNavItem, ...adminNavItems])
 })
 
 it('progress and admin are independent gates — a PM gets progress without Manage', () => {
@@ -44,4 +50,9 @@ it('every jump letter is unique across the rows a single person can see', () => 
     .map((item) => item.key)
     .filter((key): key is string => Boolean(key))
   expect(new Set(keys).size).toBe(keys.length)
+})
+
+it('reports follows the progress gate — offered with it, hidden without it', () => {
+  expect(getVisibleNavItems(false).map((item) => item.href)).not.toContain(reportsNavItem.href)
+  expect(getVisibleNavItems(false, true).map((item) => item.href)).toContain(reportsNavItem.href)
 })

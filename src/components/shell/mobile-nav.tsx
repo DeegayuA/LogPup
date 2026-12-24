@@ -17,7 +17,7 @@ import { NavLink } from '@/components/shell/sidebar'
 import { AltaVisionLogo } from '@/components/brand/alta-vision-logo'
 import { VersionBadge } from '@/components/shell/version-badge'
 import { AttendanceAppButton } from '@/components/shell/attendance-app-button'
-import { adminNavItems, navItems, progressNavItem } from '@/components/shell/nav-items'
+import { adminNavItems, navItems, progressNavItem, reportsNavItem } from '@/components/shell/nav-items'
 import { settingsNavItem } from '@/features/settings/nav'
 
 /**
@@ -132,6 +132,14 @@ export function MobileNav({
                 label={progressNavItem.label}
                 icon={progressNavItem.icon}
                 active={pathname.startsWith(progressNavItem.href)}
+              />
+            ) : null}
+            {canSeeProgress ? (
+              <NavLink
+                href={reportsNavItem.href}
+                label={reportsNavItem.label}
+                icon={reportsNavItem.icon}
+                active={pathname.startsWith(reportsNavItem.href)}
               />
             ) : null}
             {/* Same single declaration the desktop sidebar renders — see the
