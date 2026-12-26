@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte, or } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, lte, min, or } from 'drizzle-orm'
 import { db } from '@/db'
 import { absences, assignments, dailyWorklogs, users, workSchedules } from '@/db/schema'
 import { liveApps, liveTasks, liveWorklogEntries } from '@/db/live'
@@ -239,14 +239,45 @@ export async function listReportPeople(
             ),
           )
           .orderBy(asc(users.name))
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    title: row.title?.trim() || null,
-    employmentType: row.employmentType as EmploymentType,
-    team: row.orgTags.find((tag) => tag.trim() !== '')?.trim() ?? null,
-    joinDay: toIsoDateInTimeZone(row.createdAt, LK_TIMEZONE),
-  }))
+  if (rows.length === 0) return []
+
+  // The first day each person EVER logged. An account is often created after
+  // somebody's real first day, so whichever comes first — the account or the
+  // first log — is their start. Looking only inside the report period would
+  // treat a leave day before their first log of the week as "before they
+  // started" and drop it from the leave count.
+  const ids = rows.map((row) => row.id)
+  const [firstEntries, firstDaily] = await Promise.all([
+    db
+      .select({ userId: liveWorklogEntries.userId, day: min(liveWorklogEntries.day) })
+      .from(liveWorklogEntries)
+      .where(inArray(liveWorklogEntries.userId, ids))
+      .groupBy(liveWorklogEntries.userId),
+    db
+      .select({ userId: dailyWorklogs.userId, day: min(dailyWorklogs.day) })
+      .from(dailyWorklogs)
+      .where(inArray(dailyWorklogs.userId, ids))
+      .groupBy(dailyWorklogs.userId),
+  ])
+  const firstLogged = new Map<string, string>()
+  for (const row of [...firstEntries, ...firstDaily]) {
+    if (!row.day) continue
+    const seen = firstLogged.get(row.userId)
+    if (!seen || row.day < seen) firstLogged.set(row.userId, row.day)
+  }
+
+  return rows.map((row) => {
+    const created = toIsoDateInTimeZone(row.createdAt, LK_TIMEZONE)
+    const logged = firstLogged.get(row.id)
+    return {
+      id: row.id,
+      name: row.name,
+      title: row.title?.trim() || null,
+      employmentType: row.employmentType as EmploymentType,
+      team: row.orgTags.find((tag) => tag.trim() !== '')?.trim() ?? null,
+      joinDay: logged && logged < created ? logged : created,
+    }
+  })
 }
 
 /** Projects the viewer may filter by, live and not archived. */

@@ -22,7 +22,9 @@ import type { ReportGroup } from '@/features/worklog/report-params'
  *   studio holiday, not covered by approved whole-day leave, on or after the
  *   person started, before today, and the person is expected to log. Today is
  *   never missing — it is not over — matching computeCoverage's rule.
- * - Started = the account's creation day, or the first logged day if earlier.
+ * - Started = the account's creation day, or the first day the person ever
+ *   logged if earlier (resolved by report-queries.ts; the period's own logs
+ *   are checked here as well, for callers that pass a plain creation day).
  * - Expected hours = schedule fraction × 8 h for every owed day before today,
  *   minus approved leave (a half day removes half).
  * - Pending, rejected or withdrawn leave never excuses a day — the caller
