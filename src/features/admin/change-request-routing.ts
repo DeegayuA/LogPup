@@ -1,4 +1,5 @@
 import { can, effectiveGrant, type Actor } from '@/features/auth/capabilities'
+import { DAY_CHANGE_ENTITY } from '@/features/worklog/day-change-request'
 
 export type ReviewableRequest = {
   requesterId: string
@@ -39,6 +40,11 @@ export type ReviewableRequest = {
  *    widening that to every scoped manager defeats the feature it belongs
  *    to. Everyone who is not the lead falls back to the unscoped 'all'
  *    grant — the admin family — not the scoped one.
+ *
+ * 4. A LOCKED WORK-LOG DAY ('worklog_day', worklog/day-change-request.ts) is
+ *    signed by ADMINS ONLY — the unscoped 'all' grant, never a scoped manager.
+ *    The person proposes their own day; an admin decides whether it goes in.
+ *    Nobody signs their own, except the superadmin rule in (2).
  */
 export function mayReview(actor: Actor, request: ReviewableRequest): boolean {
   if (request.status !== 'pending') return false
@@ -49,6 +55,10 @@ export function mayReview(actor: Actor, request: ReviewableRequest): boolean {
 
   if (request.requesterId === actor.id) {
     return can(actor, 'request.review.self', { ownerId: actor.id })
+  }
+
+  if (request.entityType === DAY_CHANGE_ENTITY) {
+    return effectiveGrant(actor.role, actor.employmentType, 'request.review') === 'all'
   }
 
   if (request.entityType === 'app') {

@@ -64,6 +64,8 @@ import { absenceDays } from '@/features/worklog/absence-days'
 import { patternForDay } from '@/features/worklog/schedules'
 import { MAX_BACKFILL_DAYS } from '@/features/worklog/missing-days'
 import { WORK_DAY_PATTERN, resolveWorkDay, worklogDaysBack, isFutureWorkDay } from '@/features/worklog/worklog-day'
+import { isDayLocked } from '@/features/worklog/worklog-lock'
+import { pendingDayRequest } from '@/features/worklog/day-change-server'
 import { getAiPrefs } from '@/features/gemini/prefs'
 
 export const metadata = { title: 'Work log' }
@@ -572,13 +574,26 @@ async function CalendarZone({
       monthCoverage.days.find((d) => d.day === selectedDay)?.fraction ?? null
     const scheduledMinutes =
       selectedFraction === null ? null : scheduledMinutesForFraction(selectedFraction)
-    const canLogHours = !isFutureWorkDay(selectedDay, new Date())
+    // A day closes at 9:00 am the next day (worklog-lock.ts). After that it
+    // is read-only here and the panel offers a change request instead; the
+    // write actions refuse it on the server either way.
+    const dayLocked = isDayLocked(selectedDay, new Date())
+    const canLogHours = !isFutureWorkDay(selectedDay, new Date()) && !dayLocked
+    const pendingRequest = dayLocked ? await pendingDayRequest(userId, selectedDay) : null
 
     return {
       dayEntries,
       loggableTasks,
       scheduledMinutes,
       canLogHours,
+      dayLocked,
+      pendingRequest: pendingRequest
+        ? {
+            id: pendingRequest.id,
+            sentOn: pendingRequest.createdAt.toISOString().slice(0, 10),
+            reason: pendingRequest.reason,
+          }
+        : null,
       // A SEPARATE pref from 'worklog-draft': that one drafts the day's NOTE,
       // this one proposes hours rows. Somebody may reasonably want prose help
       // and not want a model estimating durations they will be paid against,
@@ -628,6 +643,8 @@ async function CalendarZone({
     loggableTasks,
     scheduledMinutes,
     canLogHours,
+    dayLocked,
+    pendingRequest,
     entriesAiEnabled,
     joinedOn,
     facts,
@@ -766,6 +783,8 @@ async function CalendarZone({
           assignedApps={assignedApps}
           otherApps={otherApps}
           canEdit={canLogHours}
+          locked={dayLocked}
+          pendingRequest={pendingRequest}
           noteAiEnabled={aiDraftEnabled}
           entriesAiEnabled={entriesAiEnabled}
         />

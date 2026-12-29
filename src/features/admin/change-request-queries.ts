@@ -4,6 +4,11 @@ import { liveApps } from '@/db/live'
 import { changeRequests, users } from '@/db/schema'
 import { mayReview } from '@/features/admin/change-request-routing'
 import { can, type Actor } from '@/features/auth/capabilities'
+import {
+  DAY_CHANGE_ENTITY,
+  dayChangePayloadSchema,
+  describeDayChange,
+} from '@/features/worklog/day-change-request'
 
 export type InboxRequest = {
   id: string
@@ -19,6 +24,18 @@ export type InboxRequest = {
   createdAt: string
   /** True when the requester is the reviewer — legitimate only for a superadmin. */
   isSelf: boolean
+  /**
+   * What the request changes, line by line — set for a locked work-log day,
+   * where the reviewer has to see the entries to decide. Empty otherwise.
+   */
+  detail: string[]
+}
+
+/** The change lines for a work-log day request; [] for anything else. */
+function detailFor(entityType: string, payload: unknown): string[] {
+  if (entityType !== DAY_CHANGE_ENTITY) return []
+  const parsed = dayChangePayloadSchema.safeParse(payload)
+  return parsed.success ? describeDayChange(parsed.data) : ['This request cannot be read.']
 }
 
 const select = {
@@ -89,7 +106,7 @@ export async function getMyRequests(actor: Actor, limit = 25): Promise<InboxRequ
 const toInbox = (actor: Actor) => (r: {
   id: string; requesterId: string; requesterName: string; entityType: string
   entityId: string; entityLabel: string; operation: string; reason: string
-  appId: string | null; status: string; createdAt: Date
+  appId: string | null; status: string; createdAt: Date; payload: unknown
 }): InboxRequest => ({
   id: r.id,
   requesterId: r.requesterId,
@@ -103,4 +120,5 @@ const toInbox = (actor: Actor) => (r: {
   status: r.status,
   createdAt: r.createdAt.toISOString().slice(0, 10),
   isSelf: r.requesterId === actor.id,
+  detail: detailFor(r.entityType, r.payload),
 })

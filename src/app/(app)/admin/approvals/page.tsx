@@ -76,8 +76,19 @@ export default async function AdminApprovalsPage() {
                     )}
                   </span>
                   <span className="text-muted-foreground">{r.reason}</span>
+                  {/* A locked work-log day: the entries it adds, changes and
+                      removes, so the decision is made on what actually moves. */}
+                  {r.detail.length > 0 ? (
+                    <ul className="flex flex-col gap-0.5 rounded-md border border-border/60 bg-muted/20 px-2.5 py-1.5 text-xs">
+                      {r.detail.map((line, i) => (
+                        <li key={i} className={i === r.detail.length - 1 ? 'font-medium' : undefined}>
+                          {line}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                   <span className="font-mono text-2xs tabular-nums text-muted-foreground">
-                    {r.entityType} · filed {r.createdAt}
+                    {r.entityType === 'worklog_day' ? 'work log' : r.entityType} · filed {r.createdAt}
                   </span>
                   <ApprovalActions id={r.id} kind="request" isSelf={r.isSelf} />
                 </li>

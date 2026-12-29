@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryBuilder } from 'drizzle-orm/pg-core'
 import { worklogEntries } from '@/db/schema'
 import { liveTasks, liveWorklogEntries } from '@/db/live'
@@ -159,7 +159,7 @@ vi.mock('@/db', () => ({
   },
 }))
 
-const { createWorklogEntry, updateWorklogEntry } = await import('./entry-actions')
+const { createWorklogEntry, updateWorklogEntry, deleteWorklogEntry } = await import('./entry-actions')
 const { checkWorklogEntries } = await import('./entry-ai-actions')
 
 // --- the cast ---------------------------------------------------------------
@@ -195,6 +195,10 @@ function writeWhereSql(condition: unknown) {
 }
 
 beforeEach(() => {
+  // The clock sits on PAST_DAY itself, so that day is still OPEN — a day
+  // locks at 9:00 am Colombo the next morning (worklog-lock.ts).
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(`${PAST_DAY}T06:00:00Z`))
   rowsByTable = new Map()
   selectCalls.length = 0
   updateCalls.length = 0
@@ -233,13 +237,47 @@ beforeEach(() => {
   commitEvidenceMock.mockResolvedValue([])
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('a locked day (past 9:00 am the next morning) cannot be written directly', () => {
+  const LOCKED = /^This day is locked/
+
+  it('refuses a new entry, and writes nothing', async () => {
+    vi.setSystemTime(new Date('2024-01-16T03:30:00Z')) // 9:00 Colombo, the next day
+    const res = await createWorklogEntry({ day: PAST_DAY, minutes: 60, category: 'admin' })
+    expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.error).toMatch(LOCKED)
+    expect(insertCalls).toHaveLength(0)
+  })
+
+  it('still takes a new entry at 8:59 the next morning', async () => {
+    vi.setSystemTime(new Date('2024-01-16T03:29:00Z'))
+    const res = await createWorklogEntry({ day: PAST_DAY, minutes: 60, category: 'admin' })
+    expect(res.ok).toBe(true)
+  })
+
+  it('refuses an edit and a delete of an entry on a locked day', async () => {
+    vi.setSystemTime(new Date('2024-02-01T06:00:00Z'))
+    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY, day: PAST_DAY, minutes: 60, category: 'admin' }])
+    const edit = await updateWorklogEntry({ id: ENTRY, minutes: 90, category: 'admin' })
+    expect(edit.ok).toBe(false)
+    if (!edit.ok) expect(edit.error).toMatch(LOCKED)
+    const del = await deleteWorklogEntry({ id: ENTRY })
+    expect(del.ok).toBe(false)
+    if (!del.ok) expect(del.error).toMatch(LOCKED)
+    expect(updateCalls).toHaveLength(0)
+  })
+})
+
 // ---------------------------------------------------------------------------
 // 1. Self-only, in the statements rather than in the prose
 // ---------------------------------------------------------------------------
 
 describe('updateWorklogEntry: one person cannot edit another person’s hours', () => {
   it('scopes the ownership read AND the write itself to the signed-in user', async () => {
-    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY }])
+    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY, day: PAST_DAY }])
 
     const res = await updateWorklogEntry({
       id: ENTRY,
@@ -301,7 +339,7 @@ describe('updateWorklogEntry: one person cannot edit another person’s hours', 
   })
 
   it('has no way to name a subject — a caller-supplied user id is dropped on the floor', async () => {
-    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY }])
+    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY, day: PAST_DAY }])
 
     const res = await updateWorklogEntry({
       id: ENTRY,
@@ -341,7 +379,7 @@ describe('updateWorklogEntry: one person cannot edit another person’s hours', 
 
 describe('the category/task rule holds on update, not only on create', () => {
   it('refuses a meeting that names a task, before it reads anything', async () => {
-    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY }])
+    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY, day: PAST_DAY }])
 
     const res = await updateWorklogEntry({
       id: ENTRY,
@@ -360,7 +398,7 @@ describe('the category/task rule holds on update, not only on create', () => {
   })
 
   it('refuses a task entry with no task on it', async () => {
-    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY }])
+    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY, day: PAST_DAY }])
 
     const res = await updateWorklogEntry({ id: ENTRY, minutes: 60, category: 'task' })
 
@@ -382,7 +420,7 @@ describe('the category/task rule holds on update, not only on create', () => {
 
   it('takes a task entry’s project from the TASK and ignores the one the caller sent', async () => {
     rowsByTable.set(liveTasks, [{ appId: TASKS_APP }])
-    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY }])
+    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY, day: PAST_DAY }])
 
     const res = await updateWorklogEntry({
       id: ENTRY,
@@ -472,7 +510,7 @@ describe('the category/task rule holds on update, not only on create', () => {
     // The reason updateWorklogEntry takes no patch: a partial write could set
     // category to 'meeting' and leave the task behind, which is exactly the
     // state the rule exists to prevent.
-    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY }])
+    rowsByTable.set(liveWorklogEntries, [{ id: ENTRY, day: PAST_DAY }])
 
     const res = await updateWorklogEntry({
       id: ENTRY,
@@ -500,6 +538,7 @@ describe('createWorklogEntry: what reaches the team-wide activity feed', () => {
       day: PAST_DAY,
       minutes: 90,
       category: 'support',
+      appId: CLAIMED_APP,
       note: 'Debugged the payroll import with Amara — she was upset about it',
     })
 
@@ -522,6 +561,20 @@ describe('createWorklogEntry: what reaches the team-wide activity feed', () => {
       source: 'manual',
     })
     expect(JSON.stringify(logged)).not.toContain('Amara')
+  })
+
+  it('refuses review, support and other time with no project, and writes nothing', async () => {
+    for (const category of ['review', 'support', 'other'] as const) {
+      const res = await createWorklogEntry({ day: PAST_DAY, minutes: 60, category, note: 'Worked on it' })
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.error).toMatch(/^Pick the project this time went to/)
+    }
+    expect(insertCalls).toEqual([])
+  })
+
+  it('still saves meeting, admin and learning time with no project', async () => {
+    const res = await createWorklogEntry({ day: PAST_DAY, minutes: 30, category: 'meeting' })
+    expect(res.ok).toBe(true)
   })
 
   it('refuses a day that has not happened yet', async () => {
