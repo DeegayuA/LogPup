@@ -1,5 +1,6 @@
 import { WORK_DAY_PATTERN } from '@/features/worklog/worklog-day'
 import { addDaysIso, mondayOf } from '@/features/worklog/progress-params'
+import { COMPANY_IDS, type CompanyId } from '@/features/worklog/companies'
 
 /**
  * URL params for /reports, and the hrefs that set them.
@@ -64,6 +65,8 @@ export type ReportParams = {
   person: string | null
   /** One project id, or null for every project. */
   app: string | null
+  /** One company (from people's org tags), or null for every company. */
+  company: CompanyId | null
 }
 
 export type RawReportParams = {
@@ -73,6 +76,7 @@ export type RawReportParams = {
   group?: string | string[]
   person?: string | string[]
   app?: string | string[]
+  company?: string | string[]
 }
 
 export const DEFAULT_REPORT_PARAMS: ReportParams = {
@@ -82,6 +86,7 @@ export const DEFAULT_REPORT_PARAMS: ReportParams = {
   group: 'person',
   person: null,
   app: null,
+  company: null,
 }
 
 const MAX_ID_CHARS = 60
@@ -117,6 +122,9 @@ export function parseReportParams(raw: RawReportParams): ReportParams {
     group: oneOf(REPORT_GROUPS, first(raw.group), DEFAULT_REPORT_PARAMS.group),
     person: parseId(first(raw.person)),
     app: parseId(first(raw.app)),
+    company: (COMPANY_IDS as readonly string[]).includes(first(raw.company) ?? '')
+      ? (first(raw.company) as CompanyId)
+      : null,
   }
 }
 
@@ -177,6 +185,7 @@ function toSearch(params: ReportParams): string {
     search.set('group', params.group)
   }
   if (params.person) search.set('person', params.person)
+  if (params.company) search.set('company', params.company)
   if (params.app) search.set('app', params.app)
   return search.toString()
 }

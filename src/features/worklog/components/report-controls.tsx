@@ -28,10 +28,11 @@ import {
   type ReportWindow,
 } from '@/features/worklog/report-params'
 import type { ReportFilterOption } from '@/features/worklog/report-queries'
+import { COMPANIES } from '@/features/worklog/companies'
 
 /**
  * The /reports control bar, kept to one row of plain choices: which report,
- * which period, who and which project, then export. Every control writes the
+ * which period, which company, who and which project, then export. Every control writes the
  * URL, so the page stays a server component and a report is a link.
  */
 
@@ -100,6 +101,10 @@ export function ReportControls({
   )
   const groupItems = useMemo(
     () => REPORT_GROUPS.map((group) => ({ value: group, label: REPORT_GROUP_LABEL[group] })),
+    [],
+  )
+  const companyItems = useMemo(
+    () => [{ value: ALL, label: 'All companies' }, ...COMPANIES.map((c) => ({ value: c.id, label: c.name }))],
     [],
   )
   const personItems = useMemo(
@@ -196,6 +201,17 @@ export function ReportControls({
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <ChoiceSelect
+          label="Company"
+          value={params.company ?? ALL}
+          items={companyItems}
+          // A new company resets the person: someone picked from the old
+          // company's list is not in the new one.
+          onChange={(value) =>
+            go({ company: value === ALL ? null : (value as ReportParams['company']), person: null })
+          }
+          className="min-w-44"
+        />
         <ChoiceSelect
           label="Person"
           value={params.person ?? ALL}

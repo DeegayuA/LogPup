@@ -16,6 +16,7 @@ import {
   type ReportFilterOption,
 } from '@/features/worklog/report-queries'
 import type { ReportDataset } from '@/features/worklog/report-build'
+import { companyName } from '@/features/worklog/companies'
 
 /**
  * The one entry point for /reports, /print/reports and /reports/export.
@@ -24,6 +25,10 @@ import type { ReportDataset } from '@/features/worklog/report-build'
  * three report surfaces and the sidebar row cannot disagree about who may
  * read other people's work logs. A person or project id in the URL that the
  * viewer cannot see is dropped here, before any read, rather than trusted.
+ *
+ * A company narrows the roster FIRST, so the People list, the report and the
+ * exports all cover only that company's people, and a person from another
+ * company left in the URL is dropped like any other unknown id.
  */
 
 export type ReportLoad =
@@ -56,13 +61,16 @@ export async function loadReport(raw: RawReportParams): Promise<ReportLoad> {
     listReportProjects(scope),
   ])
 
-  const person = roster.find((p) => p.id === parsed.person) ?? null
+  const company = parsed.company
+  const people = company ? roster.filter((p) => p.companies.includes(company)) : roster
+
+  const person = people.find((p) => p.id === parsed.person) ?? null
   const project = projects.find((p) => p.id === parsed.app) ?? null
   const params: ReportParams = { ...parsed, person: person?.id ?? null, app: project?.id ?? null }
   const window = resolveReportWindow(params, today)
 
   const data = await getReportDataset({
-    people: roster,
+    people,
     from: window.from,
     to: window.to,
     today,
@@ -75,9 +83,13 @@ export async function loadReport(raw: RawReportParams): Promise<ReportLoad> {
     params,
     window,
     today,
-    people: roster.map((p) => ({ id: p.id, name: p.name })),
+    people: people.map((p) => ({ id: p.id, name: p.name })),
     projects,
     data,
-    filterSummary: `${person ? person.name : 'All people'} · ${project ? project.name : 'All projects'}`,
+    filterSummary: [
+      company ? companyName(company) : 'All companies',
+      person ? person.name : 'All people',
+      project ? project.name : 'All projects',
+    ].join(' · '),
   }
 }

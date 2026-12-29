@@ -13,14 +13,14 @@ const ID = '0b6f6a9e-2f0e-4d43-9a1c-6c1f5b8f2a11'
 describe('parseReportParams', () => {
   it('falls back to the defaults for anything malformed', () => {
     expect(
-      parseReportParams({ type: 'nope', period: 'year', date: '2026-02-31', group: 'x', person: 'abc', app: "1' or 1=1" }),
+      parseReportParams({ type: 'nope', period: 'year', date: '2026-02-31', group: 'x', person: 'abc', app: "1' or 1=1", company: 'Acme' }),
     ).toEqual(DEFAULT_REPORT_PARAMS)
   })
 
   it('keeps valid values, taking the first of repeated params', () => {
     expect(
-      parseReportParams({ type: ['hours', 'leave'], period: 'month', date: '2026-12-14', group: 'team', person: ID.toUpperCase(), app: ID }),
-    ).toEqual({ type: 'hours', period: 'month', date: '2026-12-14', group: 'team', person: ID, app: ID })
+      parseReportParams({ type: ['hours', 'leave'], period: 'month', date: '2026-12-14', group: 'team', person: ID.toUpperCase(), app: ID, company: 'syntax-genie' }),
+    ).toEqual({ type: 'hours', period: 'month', date: '2026-12-14', group: 'team', person: ID, app: ID, company: 'syntax-genie' })
   })
 })
 
@@ -58,5 +58,12 @@ describe('hrefs', () => {
     const params = { ...DEFAULT_REPORT_PARAMS, type: 'leave' as const, person: ID }
     expect(reportPrintHref(params)).toBe(`/print/reports?type=leave&person=${ID}`)
     expect(reportCsvHref(params)).toBe(`/reports/export?type=leave&person=${ID}`)
+  })
+
+  it('carries the company to the page, print and CSV links', () => {
+    const params = { ...DEFAULT_REPORT_PARAMS, company: 'pearl-wave' as const }
+    expect(reportHref(params)).toBe('/reports?company=pearl-wave')
+    expect(reportPrintHref(params)).toBe('/print/reports?company=pearl-wave')
+    expect(reportCsvHref(params)).toBe('/reports/export?company=pearl-wave')
   })
 })

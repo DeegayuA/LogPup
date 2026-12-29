@@ -5,6 +5,7 @@ import { liveApps, liveTasks, liveWorklogEntries } from '@/db/live'
 import { canHoldWork } from '@/features/people/removal-queries'
 import { LK_TIMEZONE, toIsoDateInTimeZone } from '@/lib/lk-holidays'
 import { buildHolidayCalendar, closesTheStudio } from '@/features/worklog/holiday-listing'
+import { companiesFromTags, type CompanyId } from '@/features/worklog/companies'
 import { listOrgHolidays } from '@/features/worklog/org-holiday-queries'
 import type { ProgressScope } from '@/features/worklog/progress-queries'
 import type { ScheduleRow } from '@/features/worklog/schedules'
@@ -211,11 +212,14 @@ export async function getReportDataset(opts: {
   }
 }
 
+/** A roster row: the person, plus the companies their org tags name. */
+export type ReportRosterPerson = Omit<ReportPerson, 'logs'> & { companies: CompanyId[] }
+
 /** Everybody the viewer's `worklog.view` reaches, by name. */
 export async function listReportPeople(
   scope: ProgressScope,
   actorId: string,
-): Promise<Omit<ReportPerson, 'logs'>[]> {
+): Promise<ReportRosterPerson[]> {
   if (scope !== 'all' && scope.size === 0) return []
   const identity = {
     id: users.id,
@@ -276,6 +280,7 @@ export async function listReportPeople(
       employmentType: row.employmentType as EmploymentType,
       team: row.orgTags.find((tag) => tag.trim() !== '')?.trim() ?? null,
       joinDay: logged && logged < created ? logged : created,
+      companies: companiesFromTags(row.orgTags),
     }
   })
 }
