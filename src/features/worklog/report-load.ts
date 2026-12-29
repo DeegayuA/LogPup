@@ -10,12 +10,14 @@ import {
   type ReportWindow,
 } from '@/features/worklog/report-params'
 import {
+  getProjectFacts,
   getReportDataset,
   listReportPeople,
   listReportProjects,
   type ReportFilterOption,
 } from '@/features/worklog/report-queries'
 import type { ReportDataset } from '@/features/worklog/report-build'
+import type { ProjectFacts } from '@/features/worklog/project-summary'
 import { companyName } from '@/features/worklog/companies'
 
 /**
@@ -41,6 +43,8 @@ export type ReportLoad =
       people: ReportFilterOption[]
       projects: ReportFilterOption[]
       data: ReportDataset
+      /** Project summary only: tasks, sprints, bugs and meetings. */
+      projectFacts: ProjectFacts | null
       filterSummary: string
     }
 
@@ -64,19 +68,34 @@ export async function loadReport(raw: RawReportParams): Promise<ReportLoad> {
   const company = parsed.company
   const people = company ? roster.filter((p) => p.companies.includes(company)) : roster
 
-  const person = people.find((p) => p.id === parsed.person) ?? null
+  // No person filter on the project summary: it is about a project, and the
+  // Person choice is hidden there, so a person left in the URL is ignored.
+  const person =
+    parsed.type === 'project' ? null : (people.find((p) => p.id === parsed.person) ?? null)
   const project = projects.find((p) => p.id === parsed.app) ?? null
   const params: ReportParams = { ...parsed, person: person?.id ?? null, app: project?.id ?? null }
   const window = resolveReportWindow(params, today)
 
-  const data = await getReportDataset({
-    people,
-    from: window.from,
-    to: window.to,
-    today,
-    personId: params.person,
-    appId: params.app,
-  })
+  // The project summary reads its tasks, sprints, bugs and meetings only for
+  // projects the viewer may filter by — the same list the Project choice
+  // offers — so it can never show a project the scope does not reach.
+  const [data, projectFacts] = await Promise.all([
+    getReportDataset({
+      people,
+      from: window.from,
+      to: window.to,
+      today,
+      personId: params.person,
+      appId: params.app,
+    }),
+    params.type === 'project'
+      ? getProjectFacts({
+          appIds: project ? [project.id] : projects.map((p) => p.id),
+          from: window.from,
+          to: window.to,
+        })
+      : Promise.resolve(null),
+  ])
 
   return {
     ok: true,
@@ -86,9 +105,10 @@ export async function loadReport(raw: RawReportParams): Promise<ReportLoad> {
     people: people.map((p) => ({ id: p.id, name: p.name })),
     projects,
     data,
+    projectFacts,
     filterSummary: [
       company ? companyName(company) : 'All companies',
-      person ? person.name : 'All people',
+      ...(parsed.type === 'project' ? [] : [person ? person.name : 'All people']),
       project ? project.name : 'All projects',
     ].join(' · '),
   }

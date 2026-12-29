@@ -14,6 +14,11 @@ import {
   type ReportDataset,
 } from '@/features/worklog/report-build'
 import {
+  buildProjectSummaries,
+  type ProjectFacts,
+  type ProjectSummary,
+} from '@/features/worklog/project-summary'
+import {
   REPORT_GROUP_LABEL,
   REPORT_TYPE_LABEL,
   type ReportParams,
@@ -48,17 +53,22 @@ const FOOTNOTE: Record<ReportParams['type'], string> = {
     'Only approved leave is listed. Days in period count working days only; Saturday is a half day and holidays are excluded.',
   missing:
     'A missing day is a working day before today with no work log and no approved leave. Holidays and days before a person started are excluded.',
+  project:
+    'Hours, finished tasks, bugs opened and resolved, and meetings are counted in the period. Open and overdue tasks, open bugs and the sprint are as they stand today. Hours are decimal (1.50 = 1 h 30 min) and come from the people this report covers. Epics and features are not counted as tasks.',
 }
 const totalRow = 'font-semibold [&>td]:border-b-0 [&>td]:border-t [&>td]:border-neutral-400'
 
 export function ReportDocument({
   params,
   data,
+  projectFacts = null,
   filterSummary,
   generatedOn,
 }: {
   params: ReportParams
   data: ReportDataset
+  /** Project summary only. */
+  projectFacts?: ProjectFacts | null
   /** e.g. "All people · All projects". */
   filterSummary: string
   /** ISO day the report was produced. */
@@ -86,7 +96,12 @@ export function ReportDocument({
         </dl>
       </header>
 
-      {data.people.length === 0 ? (
+      {params.type === 'project' ? (
+        <ProjectBody
+          summaries={projectFacts ? buildProjectSummaries(data, projectFacts) : []}
+          single={params.app !== null}
+        />
+      ) : data.people.length === 0 ? (
         <p className="py-8 text-center text-neutral-500">No people match this report.</p>
       ) : params.type === 'progress' ? (
         <ProgressBody data={data} />
@@ -388,6 +403,248 @@ function MissingBody({ data }: { data: ReportDataset }) {
           </td>
           <td className={tdNum}>{rows.reduce((s, r) => s + r.days.length, 0)}</td>
           <td className={td} />
+        </tr>
+      </tbody>
+    </table>
+  )
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <h3 className="mb-2 border-b border-neutral-400 pb-1 text-[15px] font-bold">{children}</h3>
+}
+
+function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[minmax(9rem,auto)_1fr] gap-x-4 gap-y-1">
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-neutral-500">{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function TaskTable({ rows, dated }: { rows: ProjectSummary['overdue']; dated: boolean }) {
+  return (
+    <table className="w-full border-collapse text-[12px]">
+      <thead>
+        <tr>
+          <th className={th}>Task</th>
+          <th className={th}>Assignee</th>
+          <th className={th}>Status</th>
+          {dated ? <th className={th}>Due</th> : null}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((t, i) => (
+          <tr key={`${t.ref ?? t.title}-${i}`} className="break-inside-avoid">
+            <td className={td}>
+              {t.ref ? <span className="mr-1.5 font-mono text-[11px] text-neutral-500">{t.ref}</span> : null}
+              {t.title}
+            </td>
+            <td className={td}>{t.assignee ?? <span className="text-neutral-500">Unassigned</span>}</td>
+            <td className={td}>{t.status}</td>
+            {dated ? <td className={`${td} whitespace-nowrap`}>{t.dueDate ? formatDayShort(t.dueDate) : ''}</td> : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function ProjectBody({ summaries, single }: { summaries: ProjectSummary[]; single: boolean }) {
+  if (summaries.length === 0) return <Empty>No projects match this report.</Empty>
+  if (!single) return <AllProjectsBody summaries={summaries} />
+  const s = summaries[0]
+  const statusLabel = s.project.status.charAt(0).toUpperCase() + s.project.status.slice(1)
+  return (
+    <div className="space-y-7">
+      <section className="break-inside-avoid">
+        <SectionTitle>{s.project.name}</SectionTitle>
+        <Facts
+          rows={[
+            ['Status', statusLabel],
+            ['Project manager', s.project.pm ?? '—'],
+            ['Lead', s.project.lead ?? '—'],
+            ['Team on the project', `${s.project.teamSize} ${s.project.teamSize === 1 ? 'person' : 'people'}`],
+          ]}
+        />
+      </section>
+
+      <section className="break-inside-avoid">
+        <SectionTitle>At a glance</SectionTitle>
+        <table className="w-full border-collapse">
+          <tbody>
+            {(
+              [
+                ['Hours logged in the period', `${formatHours(s.minutes)} h by ${s.people} ${s.people === 1 ? 'person' : 'people'}`],
+                ['Tasks finished in the period', s.doneInPeriod.length],
+                ['Open tasks now', s.openTasks],
+                ['Overdue tasks now', s.overdue.length],
+                ['Bugs open now', s.bugsOpen],
+                ['Bugs opened / resolved in the period', `${s.bugsOpened} / ${s.bugsResolved}`],
+                ['Meetings in the period', s.meetings],
+              ] as [string, React.ReactNode][]
+            ).map(([label, value]) => (
+              <tr key={label}>
+                <td className={td}>{label}</td>
+                <td className={`${tdNum} font-semibold`}>{value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="break-inside-avoid">
+        <SectionTitle>Sprint</SectionTitle>
+        {s.sprint ? (
+          <Facts
+            rows={[
+              ['Sprint', `${s.sprint.name} (${s.sprint.status})`],
+              ['Dates', formatPeriod(s.sprint.startDate, s.sprint.endDate)],
+              ...(s.sprint.goal ? ([['Goal', s.sprint.goal]] as [string, React.ReactNode][]) : []),
+              ['Tasks done', `${s.sprint.tasksDone} of ${s.sprint.tasks}`],
+              ['Story points done', `${s.sprint.pointsDone} of ${s.sprint.points}`],
+            ]}
+          />
+        ) : (
+          <p className="text-neutral-500">This project has no sprints.</p>
+        )}
+      </section>
+
+      <section className="break-inside-avoid">
+        <SectionTitle>Tasks by status (now)</SectionTitle>
+        {s.statusCounts.length === 0 ? (
+          <p className="text-neutral-500">No tasks on this project.</p>
+        ) : (
+          <table className="w-full border-collapse">
+            <tbody>
+              {s.statusCounts.map((c) => (
+                <tr key={c.status}>
+                  <td className={td}>{c.status}</td>
+                  <td className={tdNum}>{c.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section className="break-inside-avoid-page">
+        <SectionTitle>Hours by person</SectionTitle>
+        {s.byPerson.length === 0 ? (
+          <p className="text-neutral-500">No hours logged on this project in the period.</p>
+        ) : (
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>
+                <th className={th}>Person</th>
+                <th className={thNum}>Days</th>
+                <th className={thNum}>Hours</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.byPerson.map((p) => (
+                <tr key={p.key}>
+                  <td className={td}>{p.label}</td>
+                  <td className={tdNum}>{p.days}</td>
+                  <td className={tdNum}>{formatHours(p.minutes)}</td>
+                </tr>
+              ))}
+              <tr className={totalRow}>
+                <td className={td}>Total</td>
+                <td className={td} />
+                <td className={tdNum}>{formatHours(s.minutes)}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {s.byCategory.length > 0 ? (
+        <section className="break-inside-avoid">
+          <SectionTitle>Hours by category</SectionTitle>
+          <table className="w-full border-collapse">
+            <tbody>
+              {s.byCategory.map((c) => (
+                <tr key={c.key}>
+                  <td className={td}>{c.label}</td>
+                  <td className={tdNum}>{formatHours(c.minutes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      <section className="break-inside-avoid-page">
+        <SectionTitle>Finished in the period ({s.doneInPeriod.length})</SectionTitle>
+        {s.doneInPeriod.length === 0 ? (
+          <p className="text-neutral-500">No tasks were finished in this period.</p>
+        ) : (
+          <TaskTable rows={s.doneInPeriod} dated={false} />
+        )}
+      </section>
+
+      <section className="break-inside-avoid-page">
+        <SectionTitle>Overdue now ({s.overdue.length})</SectionTitle>
+        {s.overdue.length === 0 ? (
+          <p className="text-neutral-500">Nothing is overdue.</p>
+        ) : (
+          <TaskTable rows={s.overdue} dated />
+        )}
+      </section>
+    </div>
+  )
+}
+
+function AllProjectsBody({ summaries }: { summaries: ProjectSummary[] }) {
+  const rows = [...summaries].sort(
+    (a, b) => b.minutes - a.minutes || a.project.name.localeCompare(b.project.name),
+  )
+  const sum = (pick: (s: ProjectSummary) => number) => rows.reduce((t, s) => t + pick(s), 0)
+  return (
+    <table className="w-full border-collapse text-[12px]">
+      <thead>
+        <tr>
+          <th className={th}>Project</th>
+          <th className={th}>PM</th>
+          <th className={thNum}>Hours</th>
+          <th className={thNum}>People</th>
+          <th className={thNum}>Tasks done</th>
+          <th className={thNum}>Open tasks</th>
+          <th className={thNum}>Overdue</th>
+          <th className={thNum}>Open bugs</th>
+          <th className={thNum}>Meetings</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((s) => (
+          <tr key={s.project.id} className="break-inside-avoid">
+            <td className={`${td} font-medium`}>{s.project.name}</td>
+            <td className={td}>{s.project.pm ?? '—'}</td>
+            <td className={tdNum}>{formatHours(s.minutes)}</td>
+            <td className={tdNum}>{s.people}</td>
+            <td className={tdNum}>{s.doneInPeriod.length}</td>
+            <td className={tdNum}>{s.openTasks}</td>
+            <td className={tdNum}>{s.overdue.length}</td>
+            <td className={tdNum}>{s.bugsOpen}</td>
+            <td className={tdNum}>{s.meetings}</td>
+          </tr>
+        ))}
+        <tr className={totalRow}>
+          <td className={td} colSpan={2}>
+            Total ({rows.length} {rows.length === 1 ? 'project' : 'projects'})
+          </td>
+          <td className={tdNum}>{formatHours(sum((s) => s.minutes))}</td>
+          <td className={td} />
+          <td className={tdNum}>{sum((s) => s.doneInPeriod.length)}</td>
+          <td className={tdNum}>{sum((s) => s.openTasks)}</td>
+          <td className={tdNum}>{sum((s) => s.overdue.length)}</td>
+          <td className={tdNum}>{sum((s) => s.bugsOpen)}</td>
+          <td className={tdNum}>{sum((s) => s.meetings)}</td>
         </tr>
       </tbody>
     </table>

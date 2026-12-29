@@ -48,3 +48,23 @@ describe('buildReportCsv', () => {
     }
   })
 })
+
+describe('project summary CSV', () => {
+  it('writes one row per project with its hours and counts, and a safe project name', () => {
+    const csv = buildReportCsv({ ...DEFAULT_REPORT_PARAMS, type: 'project' }, data, {
+      projects: [{ id: 'a1', name: '=Solar App', status: 'active', pm: 'Priya', lead: null, teamSize: 2 }],
+      tasks: [],
+      sprints: [],
+      bugs: [{ appId: 'a1', status: 'open', createdDay: '2026-12-14', resolvedDay: null }],
+      meetings: new Map([['a1', 1]]),
+    })
+    const lines = csv.replace('\uFEFF', '').trim().split('\r\n')
+    expect(lines[0]).toMatch(/^Project,Status,PM,Lead,Team size,Hours,People,/)
+    expect(lines[1]).toBe("'=Solar App,active,Priya,,2,1.50,1,0,0,0,,,,,,1,1,0,1")
+  })
+
+  it('writes only the header when there is nothing to report', () => {
+    const csv = buildReportCsv({ ...DEFAULT_REPORT_PARAMS, type: 'project' }, data, null)
+    expect(csv.replace('\uFEFF', '').trim().split('\r\n')).toHaveLength(1)
+  })
+})

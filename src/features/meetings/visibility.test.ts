@@ -54,6 +54,7 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
   'notifications/notify.ts': 'writes notifications TO attendees — inherently membership-directed',
   'notifications/queries.ts': 'a personal inbox joins meetings the recipient was notified about, i.e. is on',
   'apps/queries.ts': 'aggregate meeting COUNTS per app; no title leaves the query',
+  'worklog/report-queries.ts': 'Project summary: meeting COUNTS per project in a period; no title or detail leaves the query',
 
   // Judgement calls, marked for revisiting.
   //

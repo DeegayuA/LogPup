@@ -1,7 +1,17 @@
-import { and, asc, desc, eq, gte, inArray, lte, min, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, lte, min, or } from 'drizzle-orm'
 import { db } from '@/db'
-import { absences, assignments, dailyWorklogs, users, workSchedules } from '@/db/schema'
-import { liveApps, liveTasks, liveWorklogEntries } from '@/db/live'
+import { absences, assignments, dailyWorklogs, meetingApps, users, workSchedules } from '@/db/schema'
+import {
+  liveApps,
+  liveBugReports,
+  liveMeetings,
+  liveSprints,
+  liveTasks,
+  liveWorklogEntries,
+} from '@/db/live'
+import { formatTaskKey } from '@/features/sprints/task-key'
+import type { TaskStatus } from '@/features/sprints/board-view'
+import type { ProjectFacts } from '@/features/worklog/project-summary'
 import { canHoldWork } from '@/features/people/removal-queries'
 import { LK_TIMEZONE, toIsoDateInTimeZone } from '@/lib/lk-holidays'
 import { buildHolidayCalendar, closesTheStudio } from '@/features/worklog/holiday-listing'
@@ -294,4 +304,160 @@ export async function listReportProjects(scope: ProgressScope): Promise<ReportFi
   return rows
     .filter((row) => row.status !== 'archived' && (scope === 'all' || scope.has(row.id)))
     .map(({ id, name }) => ({ id, name }))
+}
+
+/** Shift an ISO day by whole days (UTC arithmetic; ISO days have no zone). */
+function shiftIsoDay(iso: string, days: number): string {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Everything the Project summary needs besides hours, for the given projects
+ * (already checked against the viewer's scope by the caller). One parallel
+ * batch: projects, team sizes, tasks, sprints, bugs and the period's meetings.
+ * Read-only; trashed tasks, sprints, bugs and meetings are excluded through
+ * the live views. Meetings are only COUNTED — no title or detail leaves this
+ * function — so an attendees-only meeting adds one to its project's count
+ * without revealing anything about it (allowlisted in meetings/visibility.test.ts).
+ */
+export async function getProjectFacts(opts: {
+  appIds: readonly string[]
+  from: string
+  to: string
+}): Promise<ProjectFacts> {
+  const ids = [...opts.appIds]
+  if (ids.length === 0) return { projects: [], tasks: [], sprints: [], bugs: [], meetings: new Map() }
+
+  const [apps, teams, taskRows, sprintRows, bugRows, meetingRows] = await Promise.all([
+    db
+      .select({
+        id: liveApps.id,
+        name: liveApps.name,
+        status: liveApps.status,
+        key: liveApps.key,
+        number: liveApps.number,
+        pmId: liveApps.pmId,
+        leadId: liveApps.leadId,
+      })
+      .from(liveApps)
+      .where(inArray(liveApps.id, ids))
+      .orderBy(asc(liveApps.name)),
+    // Only people who can still hold work: a deactivated or removed person
+    // keeps their assignment row but is no longer on the team.
+    db
+      .select({ appId: assignments.appId, people: count() })
+      .from(assignments)
+      .innerJoin(users, eq(users.id, assignments.userId))
+      .where(and(inArray(assignments.appId, ids), canHoldWork()))
+      .groupBy(assignments.appId),
+    db
+      .select({
+        id: liveTasks.id,
+        appId: liveTasks.appId,
+        number: liveTasks.number,
+        title: liveTasks.title,
+        type: liveTasks.type,
+        status: liveTasks.status,
+        assigneeId: liveTasks.assigneeId,
+        dueDate: liveTasks.dueDate,
+        completedAt: liveTasks.completedAt,
+        storyPoints: liveTasks.storyPoints,
+        sprintId: liveTasks.sprintId,
+      })
+      .from(liveTasks)
+      .where(inArray(liveTasks.appId, ids)),
+    db
+      .select({
+        id: liveSprints.id,
+        appId: liveSprints.appId,
+        name: liveSprints.name,
+        goal: liveSprints.goal,
+        startDate: liveSprints.startDate,
+        endDate: liveSprints.endDate,
+        status: liveSprints.status,
+      })
+      .from(liveSprints)
+      .where(inArray(liveSprints.appId, ids)),
+    db
+      .select({
+        appId: liveBugReports.appId,
+        status: liveBugReports.status,
+        createdAt: liveBugReports.createdAt,
+        resolvedAt: liveBugReports.resolvedAt,
+      })
+      .from(liveBugReports)
+      .where(inArray(liveBugReports.appId, ids)),
+    // A day of slack each side, then the exact Colombo day is decided below:
+    // the stored time is not a Colombo day, so a SQL date compare would put a
+    // meeting near midnight in the wrong period.
+    db
+      .select({ appId: meetingApps.appId, meetingId: liveMeetings.id, startsAt: liveMeetings.startsAt })
+      .from(meetingApps)
+      .innerJoin(liveMeetings, eq(liveMeetings.id, meetingApps.meetingId))
+      .where(
+        and(
+          inArray(meetingApps.appId, ids),
+          gte(liveMeetings.startsAt, new Date(`${shiftIsoDay(opts.from, -1)}T00:00:00Z`)),
+          lte(liveMeetings.startsAt, new Date(`${shiftIsoDay(opts.to, 2)}T00:00:00Z`)),
+        ),
+      ),
+  ])
+
+  const personIds = new Set<string>()
+  for (const a of apps) {
+    if (a.pmId) personIds.add(a.pmId)
+    if (a.leadId) personIds.add(a.leadId)
+  }
+  for (const t of taskRows) if (t.assigneeId) personIds.add(t.assigneeId)
+  const nameRows =
+    personIds.size === 0
+      ? []
+      : await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [...personIds]))
+  const names = new Map(nameRows.map((r) => [r.id, r.name]))
+  const appById = new Map(apps.map((a) => [a.id, a]))
+  const teamSize = new Map(teams.map((t) => [t.appId, Number(t.people)]))
+
+  const meetings = new Map<string, number>()
+  for (const m of meetingRows) {
+    const day = toIsoDateInTimeZone(m.startsAt, LK_TIMEZONE)
+    if (day < opts.from || day > opts.to) continue
+    meetings.set(m.appId, (meetings.get(m.appId) ?? 0) + 1)
+  }
+
+  return {
+    projects: apps.map((a) => ({
+      id: a.id,
+      name: a.name,
+      status: a.status,
+      pm: a.pmId ? (names.get(a.pmId) ?? null) : null,
+      lead: a.leadId ? (names.get(a.leadId) ?? null) : null,
+      teamSize: teamSize.get(a.id) ?? 0,
+    })),
+    tasks: taskRows.map((t) => {
+      const app = appById.get(t.appId)
+      return {
+        id: t.id,
+        appId: t.appId,
+        ref: app && t.number !== null ? formatTaskKey(app, t.number) : null,
+        title: t.title,
+        type: t.type,
+        status: t.status as TaskStatus,
+        assignee: t.assigneeId ? (names.get(t.assigneeId) ?? null) : null,
+        dueDate: t.dueDate,
+        completedDay: t.completedAt ? toIsoDateInTimeZone(t.completedAt, LK_TIMEZONE) : null,
+        storyPoints: t.storyPoints === null ? null : Number(t.storyPoints),
+        sprintId: t.sprintId,
+      }
+    }),
+    sprints: sprintRows.map((s) => ({ ...s, goal: s.goal?.trim() || null })),
+    bugs: bugRows.map((b) => ({
+      appId: b.appId,
+      status: b.status,
+      createdDay: toIsoDateInTimeZone(b.createdAt, LK_TIMEZONE),
+      resolvedDay: b.resolvedAt ? toIsoDateInTimeZone(b.resolvedAt, LK_TIMEZONE) : null,
+    })),
+    meetings,
+  }
 }

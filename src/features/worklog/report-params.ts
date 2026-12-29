@@ -14,7 +14,7 @@ import { COMPANY_IDS, type CompanyId } from '@/features/worklog/companies'
  * throwing, because these arrive from bookmarks and hand-edited URLs.
  */
 
-export const REPORT_TYPES = ['progress', 'hours', 'entries', 'leave', 'missing'] as const
+export const REPORT_TYPES = ['progress', 'hours', 'entries', 'leave', 'missing', 'project'] as const
 export type ReportType = (typeof REPORT_TYPES)[number]
 
 export const REPORT_TYPE_LABEL: Record<ReportType, string> = {
@@ -23,6 +23,7 @@ export const REPORT_TYPE_LABEL: Record<ReportType, string> = {
   entries: 'All work-log entries',
   leave: 'Leave report',
   missing: 'Missing work logs',
+  project: 'Project summary',
 }
 
 /** One line under the report picker, saying what the report answers. */
@@ -32,6 +33,8 @@ export const REPORT_TYPE_HINT: Record<ReportType, string> = {
   entries: 'Every work-log entry in the period, one row each.',
   leave: 'Approved leave in the period.',
   missing: 'Working days with no work log and no approved leave.',
+  project:
+    'Where a project stands: hours, tasks, sprint, bugs and meetings. Pick a project, or leave it on All projects for one row each.',
 }
 
 export const REPORT_PERIODS = ['day', 'week', 'month'] as const

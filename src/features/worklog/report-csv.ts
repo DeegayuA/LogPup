@@ -10,6 +10,7 @@ import {
   type ReportDataset,
 } from '@/features/worklog/report-build'
 import { REPORT_GROUP_LABEL, type ReportParams } from '@/features/worklog/report-params'
+import { buildProjectSummaries, type ProjectFacts } from '@/features/worklog/project-summary'
 
 /**
  * CSV for every report type — the "Excel" export.
@@ -47,7 +48,33 @@ function hoursCells(row: HoursRow, capacity: boolean): (string | number | null)[
   ]
 }
 
-export function buildReportCsv(params: ReportParams, data: ReportDataset): string {
+export function buildReportCsv(
+  params: ReportParams,
+  data: ReportDataset,
+  projectFacts: ProjectFacts | null = null,
+): string {
+  if (params.type === 'project') {
+    // One row per project, every number the page shows; a single project is
+    // simply the one-row case, so a spreadsheet of several weeks lines up.
+    const summaries = projectFacts ? buildProjectSummaries(data, projectFacts) : []
+    return toCsv([
+      [
+        'Project', 'Status', 'PM', 'Lead', 'Team size', 'Hours', 'People',
+        'Tasks done in period', 'Open tasks', 'Overdue tasks',
+        'Sprint', 'Sprint tasks done', 'Sprint tasks', 'Sprint points done', 'Sprint points',
+        'Open bugs', 'Bugs opened in period', 'Bugs resolved in period', 'Meetings in period',
+      ],
+      ...summaries.map((s) => [
+        s.project.name, s.project.status, s.project.pm, s.project.lead, s.project.teamSize,
+        formatHours(s.minutes), s.people,
+        s.doneInPeriod.length, s.openTasks, s.overdue.length,
+        s.sprint?.name ?? null, s.sprint?.tasksDone ?? null, s.sprint?.tasks ?? null,
+        s.sprint?.pointsDone ?? null, s.sprint?.points ?? null,
+        s.bugsOpen, s.bugsOpened, s.bugsResolved, s.meetings,
+      ]),
+    ])
+  }
+
   if (params.type === 'hours') {
     const summary = buildHoursSummary(data, params.group)
     const capacity = summary.shape === 'capacity'

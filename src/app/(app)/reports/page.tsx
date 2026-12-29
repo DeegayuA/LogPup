@@ -70,6 +70,7 @@ export default async function ReportsPage(props: { searchParams: Promise<RawRepo
         <ReportDocument
           params={load.params}
           data={load.data}
+          projectFacts={load.projectFacts}
           filterSummary={load.filterSummary}
           generatedOn={load.today}
         />

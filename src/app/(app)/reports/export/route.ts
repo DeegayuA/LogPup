@@ -18,7 +18,7 @@ export async function GET(request: Request): Promise<Response> {
   const load = await loadReport(raw)
   if (!load.ok) return new Response('Not allowed', { status: 403 })
 
-  const csv = buildReportCsv(load.params, load.data)
+  const csv = buildReportCsv(load.params, load.data, load.projectFacts)
   const name = `logpup-${load.params.type}-report-${load.window.from}_to_${load.window.to}.csv`
   return new Response(csv, {
     headers: {

@@ -126,7 +126,11 @@ export function ReportControls({
           label="Report"
           value={params.type}
           items={typeItems}
-          onChange={(type) => go({ type: type as ReportParams['type'] })}
+          // The project summary is about a project, not a person: switching to
+          // it drops any person chosen for another report.
+          onChange={(type) =>
+            go(type === 'project' ? { type: 'project', person: null } : { type: type as ReportParams['type'] })
+          }
           className="min-w-52 font-medium"
         />
 
@@ -212,13 +216,15 @@ export function ReportControls({
           }
           className="min-w-44"
         />
-        <ChoiceSelect
-          label="Person"
-          value={params.person ?? ALL}
-          items={personItems}
-          onChange={(value) => go({ person: value === ALL ? null : value })}
-          className="min-w-44"
-        />
+        {params.type === 'project' ? null : (
+          <ChoiceSelect
+            label="Person"
+            value={params.person ?? ALL}
+            items={personItems}
+            onChange={(value) => go({ person: value === ALL ? null : value })}
+            className="min-w-44"
+          />
+        )}
         <ChoiceSelect
           label="Project"
           value={params.app ?? ALL}
