@@ -7,6 +7,7 @@ import { users } from '@/db/schema'
 import { auth } from '@/lib/auth'
 import { normalizePhone } from '@/lib/phone'
 import { orgForEmail } from '@/lib/org-from-domain'
+import { companyForLabel } from '@/features/worklog/companies'
 import { ok, err, type ActionResult } from '@/lib/action-result'
 import { onboardingInput } from '@/features/onboarding/schema'
 
@@ -28,7 +29,10 @@ export async function submitOnboarding(input: unknown): Promise<ActionResult> {
   const normalizedPhone = normalizePhone(parsed.data.phone)
   if (!normalizedPhone) return err('That does not look like a phone number')
 
-  const derivedOrg = orgForEmail(session.user.email)
+  // Only a company email (altavision.lk, syntaxgenie.com) decides for the
+  // person. A personal address ("Personal") or a group one does not, so
+  // their own pick from the list is used.
+  const derivedOrg = companyForLabel(orgForEmail(session.user.email))
   const orgTag = derivedOrg ?? parsed.data.organization
 
   await db

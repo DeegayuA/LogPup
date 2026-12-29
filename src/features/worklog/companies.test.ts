@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COMPANY_IDS, companiesFromTags, companyName } from './companies'
+import { COMPANY_IDS, companiesFromTags, companyForLabel, companyName } from './companies'
 
 describe('companiesFromTags', () => {
   it('matches the short name and the legal name', () => {
@@ -30,5 +30,19 @@ describe('companiesFromTags', () => {
 describe('companyName', () => {
   it('has a display name for every company', () => {
     for (const id of COMPANY_IDS) expect(companyName(id)).not.toBe(id)
+  })
+})
+
+describe('companyForLabel', () => {
+  it('turns a company email label into the company name', () => {
+    expect(companyForLabel('Alta Vision')).toBe('Alta Vision')
+    expect(companyForLabel('Syntax Genie')).toBe('Syntax Genie')
+  })
+
+  it('gives nothing for a personal, group or unknown label, so the person must pick', () => {
+    expect(companyForLabel('Personal')).toBeUndefined()
+    expect(companyForLabel('Pearl Cluster')).toBeUndefined()
+    expect(companyForLabel('Alta Vision UK')).toBeUndefined()
+    expect(companyForLabel(undefined)).toBeUndefined()
   })
 })

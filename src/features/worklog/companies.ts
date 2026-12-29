@@ -50,3 +50,23 @@ export function companiesFromTags(tags: readonly string[]): CompanyId[] {
 export function companyName(id: CompanyId): string {
   return COMPANIES.find((c) => c.id === id)?.name ?? id
 }
+
+/** The company names, as stored in org tags and offered in pickers. */
+export const COMPANY_NAMES = COMPANIES.map((c) => c.name) as unknown as readonly [
+  (typeof COMPANIES)[number]['name'],
+  ...(typeof COMPANIES)[number]['name'][],
+]
+export type CompanyName = (typeof COMPANY_NAMES)[number]
+
+/**
+ * The company an org label names, as its display name, or undefined. Used to
+ * turn an email-domain label (src/lib/org-from-domain.ts) into a real
+ * company: "Alta Vision" and "Syntax Genie" pass, while "Personal" (any
+ * gmail.com address), "Pearl Cluster" (the group) and "Alta Vision UK" do
+ * not, so those people must pick their company themselves.
+ */
+export function companyForLabel(label: string | undefined): CompanyName | undefined {
+  if (!label) return undefined
+  const [id] = companiesFromTags([label])
+  return id ? (companyName(id) as CompanyName) : undefined
+}
