@@ -57,7 +57,7 @@ export const NO_PROJECT = 'No project'
 /** An entry whose project was trashed: the id survives, the live name does not. */
 export const REMOVED_PROJECT = 'Removed project'
 
-function projectLabel(entry: { appId: string | null; appName: string | null }): string {
+export function projectLabel(entry: { appId: string | null; appName: string | null }): string {
   if (!entry.appId) return NO_PROJECT
   return entry.appName ?? REMOVED_PROJECT
 }
@@ -323,6 +323,38 @@ export function buildPersonTotals(data: ReportDataset): PersonTotals[] {
       leaveDays,
       missedDays,
     }
+  })
+}
+
+/** One person's numbers for one calendar month ('YYYY-MM'). */
+export type PersonMonth = {
+  loggedMinutes: number
+  expectedMinutes: number
+  daysMissed: number
+  leaveDays: number
+}
+
+/**
+ * Person totals split by calendar month, for the year summaries. Built from
+ * the SAME day facts as every other report, so a year's months add up to
+ * what the twelve month reports would show.
+ */
+export function buildPersonMonths(
+  data: ReportDataset,
+): { person: ReportPerson; months: Map<string, PersonMonth> }[] {
+  return factsFor(data).map(({ person, days }) => {
+    const months = new Map<string, PersonMonth>()
+    for (const fact of days) {
+      const key = fact.day.slice(0, 7)
+      const cell =
+        months.get(key) ?? { loggedMinutes: 0, expectedMinutes: 0, daysMissed: 0, leaveDays: 0 }
+      cell.loggedMinutes += fact.entries.reduce((sum, e) => sum + e.minutes, 0)
+      cell.expectedMinutes += fact.expectedMinutes
+      cell.leaveDays += fact.leaveDays
+      if (fact.status === 'missing') cell.daysMissed += 1
+      months.set(key, cell)
+    }
+    return { person, months }
   })
 }
 

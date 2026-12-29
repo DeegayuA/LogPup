@@ -19,6 +19,15 @@ import {
   type ProjectSummary,
 } from '@/features/worklog/project-summary'
 import {
+  buildYearHoursByCategory,
+  buildYearHoursByPerson,
+  buildYearHoursByProject,
+  buildYearMissingByPerson,
+  isYearSummary,
+  monthShort,
+  type MonthGrid,
+} from '@/features/worklog/report-year'
+import {
   REPORT_GROUP_LABEL,
   REPORT_TYPE_LABEL,
   type ReportParams,
@@ -57,6 +66,13 @@ const FOOTNOTE: Record<ReportParams['type'], string> = {
     'Hours, finished tasks, bugs opened and resolved, and meetings are counted in the period. Open and overdue tasks, open bugs and the sprint are as they stand today. Hours are decimal (1.50 = 1 h 30 min) and come from the people this report covers. Epics and features are not counted as tasks.',
 }
 const totalRow = 'font-semibold [&>td]:border-b-0 [&>td]:border-t [&>td]:border-neutral-400'
+const YEAR_NOTE =
+  'A year shows totals by month; choose Month to see every day. Hours are decimal to one place (1.5 = 1 h 30 min); totals add the exact minutes, so rounded months may differ from the total by 0.1.'
+const YEAR_FOOTNOTE: Partial<Record<ReportParams['type'], string>> = {
+  progress: `${YEAR_NOTE} Expected hours use an 8-hour day and a half day on Saturday, less approved leave and holidays, up to yesterday.`,
+  entries: `${YEAR_NOTE} Every work-log entry in the year is counted.`,
+  missing: `${YEAR_NOTE} A missing day is a working day before today with no work log and no approved leave.`,
+}
 
 export function ReportDocument({
   params,
@@ -74,10 +90,12 @@ export function ReportDocument({
   /** ISO day the report was produced. */
   generatedOn: string
 }) {
-  const title =
+  const year = isYearSummary(params)
+  const baseTitle =
     params.type === 'hours'
       ? `${REPORT_TYPE_LABEL.hours} by ${REPORT_GROUP_LABEL[params.group].toLowerCase()}`
       : REPORT_TYPE_LABEL[params.type]
+  const title = year ? `${baseTitle} — year by month` : baseTitle
 
   return (
     <article className={sheet} aria-label={title}>
@@ -103,6 +121,8 @@ export function ReportDocument({
         />
       ) : data.people.length === 0 ? (
         <p className="py-8 text-center text-neutral-500">No people match this report.</p>
+      ) : year ? (
+        <YearBody data={data} type={params.type} />
       ) : params.type === 'progress' ? (
         <ProgressBody data={data} />
       ) : params.type === 'hours' ? (
@@ -116,7 +136,7 @@ export function ReportDocument({
       )}
 
       <footer className="mt-8 border-t border-neutral-300 pt-2 text-[11px] text-neutral-500">
-        {FOOTNOTE[params.type]}
+        {(year && YEAR_FOOTNOTE[params.type]) || FOOTNOTE[params.type]}
       </footer>
     </article>
   )
@@ -403,6 +423,128 @@ function MissingBody({ data }: { data: ReportDataset }) {
           </td>
           <td className={tdNum}>{rows.reduce((s, r) => s + r.days.length, 0)}</td>
           <td className={td} />
+        </tr>
+      </tbody>
+    </table>
+  )
+}
+
+/** Hours to one decimal for the month grids: twelve columns must fit on A4. */
+function hours1(minutes: number): string {
+  if (minutes === 0) return '–'
+  return minutes < 3 ? '<0.1' : (minutes / 60).toFixed(1)
+}
+
+function count(value: number): string {
+  return value === 0 ? '–' : String(value)
+}
+
+function YearBody({ data, type }: { data: ReportDataset; type: ReportParams['type'] }) {
+  if (type === 'missing') {
+    const missing = buildYearMissingByPerson(data)
+    if (missing.rows.length === 0) {
+      return <Empty>Everybody logged every working day in this period.</Empty>
+    }
+    return <MonthTable grid={missing} first="Person" second="Team" format={count} />
+  }
+  if (type === 'progress') {
+    return (
+      <div className="space-y-7">
+        <section>
+          <SectionTitle>Hours logged by person</SectionTitle>
+          <MonthTable grid={buildYearHoursByPerson(data)} first="Person" second="Team" format={hours1} />
+        </section>
+        <YearProjects data={data} />
+      </div>
+    )
+  }
+  const byCategory = buildYearHoursByCategory(data)
+  if (byCategory.rows.length === 0) return <Empty>No work-log entries in this period.</Empty>
+  return (
+    <div className="space-y-7">
+      <YearProjects data={data} />
+      <section>
+        <SectionTitle>Hours by category</SectionTitle>
+        <MonthTable grid={byCategory} first="Category" format={hours1} />
+      </section>
+    </div>
+  )
+}
+
+function YearProjects({ data }: { data: ReportDataset }) {
+  const byProject = buildYearHoursByProject(data)
+  return (
+    <section>
+      <SectionTitle>Hours by project</SectionTitle>
+      {byProject.rows.length === 0 ? (
+        <Empty>No hours were logged in this period.</Empty>
+      ) : (
+        <MonthTable grid={byProject} first="Project" format={hours1} />
+      )}
+    </section>
+  )
+}
+
+function MonthTable({
+  grid,
+  first,
+  second,
+  format,
+}: {
+  grid: MonthGrid
+  first: string
+  second?: string
+  format: (value: number) => string
+}) {
+  const cell = 'border-b border-neutral-200 px-1 py-1 text-right tabular-nums'
+  const head = 'border-b border-neutral-400 px-1 py-1 text-right text-[10px] font-semibold uppercase text-neutral-600'
+  return (
+    <table className="w-full border-collapse text-[11px]">
+      <thead>
+        <tr>
+          <th className={th} scope="col">
+            {first}
+          </th>
+          {second ? (
+            <th className={th} scope="col">
+              {second}
+            </th>
+          ) : null}
+          {grid.months.map((m) => (
+            <th key={m} className={head} scope="col">
+              {monthShort(m)}
+            </th>
+          ))}
+          <th className={head} scope="col">
+            Total
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {grid.rows.map((row) => (
+          <tr key={row.key} className="break-inside-avoid">
+            <th scope="row" className={`${td} px-1 py-1 text-left font-normal`}>
+              {row.label}
+            </th>
+            {second ? <td className={`${td} px-1 py-1 text-neutral-600`}>{row.sub}</td> : null}
+            {row.values.map((v, i) => (
+              <td key={grid.months[i]} className={cell}>
+                {format(v)}
+              </td>
+            ))}
+            <td className={`${cell} font-semibold`}>{format(row.total)}</td>
+          </tr>
+        ))}
+        <tr className={totalRow}>
+          <th scope="row" className={`${td} px-1 py-1 text-left`} colSpan={second ? 2 : 1}>
+            Total
+          </th>
+          {grid.totals.map((v, i) => (
+            <td key={grid.months[i]} className={cell}>
+              {format(v)}
+            </td>
+          ))}
+          <td className={cell}>{format(grid.grandTotal)}</td>
         </tr>
       </tbody>
     </table>

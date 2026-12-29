@@ -11,6 +11,15 @@ import {
 } from '@/features/worklog/report-build'
 import { REPORT_GROUP_LABEL, type ReportParams } from '@/features/worklog/report-params'
 import { buildProjectSummaries, type ProjectFacts } from '@/features/worklog/project-summary'
+import {
+  buildYearHoursByCategory,
+  buildYearHoursByPerson,
+  buildYearHoursByProject,
+  buildYearMissingByPerson,
+  isYearSummary,
+  monthShort,
+  type MonthGrid,
+} from '@/features/worklog/report-year'
 
 /**
  * CSV for every report type — the "Excel" export.
@@ -48,11 +57,61 @@ function hoursCells(row: HoursRow, capacity: boolean): (string | number | null)[
   ]
 }
 
+type Cell = string | number | null
+
+/** One month grid as CSV rows: header, a row per line, then the totals. */
+function gridRows(
+  grid: MonthGrid,
+  first: string,
+  second: string | null,
+  value: (n: number) => Cell,
+): Cell[][] {
+  const months = grid.months.map((m) => `${monthShort(m)} ${m.slice(0, 4)}`)
+  return [
+    [first, ...(second ? [second] : []), ...months, 'Total'],
+    ...grid.rows.map((r) => [r.label, ...(second ? [r.sub] : []), ...r.values.map(value), value(r.total)]),
+    ['Total', ...(second ? [''] : []), ...grid.totals.map(value), value(grid.grandTotal)],
+  ]
+}
+
+const hoursValue = (minutes: number): Cell => formatHours(minutes)
+const countValue = (n: number): Cell => n
+
+/**
+ * A year of Progress, All entries or Missing is monthly totals (see
+ * report-year.ts). Two tables go one under the other with a blank row and
+ * a title between them, which Excel shows as two blocks on one sheet.
+ */
+function yearCsv(type: ReportParams['type'], data: ReportDataset): string {
+  if (type === 'missing') {
+    return toCsv(gridRows(buildYearMissingByPerson(data), 'Person', 'Team', countValue))
+  }
+  const projects = gridRows(buildYearHoursByProject(data), 'Project', null, hoursValue)
+  if (type === 'progress') {
+    return toCsv([
+      ['Hours logged by person'],
+      ...gridRows(buildYearHoursByPerson(data), 'Person', 'Team', hoursValue),
+      [],
+      ['Hours by project'],
+      ...projects,
+    ])
+  }
+  return toCsv([
+    ['Hours by project'],
+    ...projects,
+    [],
+    ['Hours by category'],
+    ...gridRows(buildYearHoursByCategory(data), 'Category', null, hoursValue),
+  ])
+}
+
 export function buildReportCsv(
   params: ReportParams,
   data: ReportDataset,
   projectFacts: ProjectFacts | null = null,
 ): string {
+  if (isYearSummary(params)) return yearCsv(params.type, data)
+
   if (params.type === 'project') {
     // One row per project, every number the page shows; a single project is
     // simply the one-row case, so a spreadsheet of several weeks lines up.

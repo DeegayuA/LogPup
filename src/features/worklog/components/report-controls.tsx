@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useTransition } from 'react'
-import { ChevronLeftIcon, ChevronRightIcon, FileDown, Printer } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, FileDown, Printer, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import {
+  CLEAR_REPORT_FILTERS,
   REPORT_GROUPS,
   REPORT_GROUP_LABEL,
   REPORT_PERIODS,
@@ -23,17 +24,24 @@ import {
   REPORT_TYPE_LABEL,
   reportCsvHref,
   reportHref,
+  activeFilterCount,
   reportPrintHref,
   type ReportParams,
   type ReportWindow,
 } from '@/features/worklog/report-params'
 import type { ReportFilterOption } from '@/features/worklog/report-queries'
 import { COMPANIES } from '@/features/worklog/companies'
+import { isYearSummary } from '@/features/worklog/report-year'
 
 /**
  * The /reports control bar, kept to one row of plain choices: which report,
  * which period, which company, who and which project, then export. Every control writes the
  * URL, so the page stays a server component and a report is a link.
+ *
+ * FILTERS LEFT ON. Because the URL keeps them, a person or project picked for
+ * one report used to ride along into the next. So: changing report resets
+ * person and project (company stays — it is who you report on), a filter that
+ * is on gets a coloured border, and "Clear filters" appears while any is on.
  */
 
 /** Select needs a non-empty sentinel for "no filter". */
@@ -47,12 +55,15 @@ function ChoiceSelect({
   items,
   onChange,
   className,
+  active = false,
 }: {
   label: string
   value: string
   items: Item[]
   onChange: (value: string) => void
   className?: string
+  /** A filter narrowing the report: drawn so it is hard to miss. */
+  active?: boolean
 }) {
   return (
     <Select
@@ -62,7 +73,15 @@ function ChoiceSelect({
         if (typeof next === 'string' && next !== value) onChange(next)
       }}
     >
-      <SelectTrigger aria-label={label} className={cn('pointer-coarse:min-h-11', className)}>
+      <SelectTrigger
+        aria-label={label}
+        data-active={active || undefined}
+        className={cn(
+          'pointer-coarse:min-h-11',
+          active && 'border-primary bg-primary/5 font-medium',
+          className,
+        )}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -94,6 +113,7 @@ export function ReportControls({
 
   const go = (patch: Partial<ReportParams>) =>
     startTransition(() => router.push(reportHref(params, patch)))
+  const filtersOn = activeFilterCount(params)
 
   const typeItems = useMemo(
     () => REPORT_TYPES.map((type) => ({ value: type, label: REPORT_TYPE_LABEL[type] })),
@@ -126,10 +146,11 @@ export function ReportControls({
           label="Report"
           value={params.type}
           items={typeItems}
-          // The project summary is about a project, not a person: switching to
-          // it drops any person chosen for another report.
+          // A new report starts on all people and all projects, so a pick
+          // made for the last report is not silently carried over. Company
+          // and period stay.
           onChange={(type) =>
-            go(type === 'project' ? { type: 'project', person: null } : { type: type as ReportParams['type'] })
+            go({ type: type as ReportParams['type'], person: null, app: null })
           }
           className="min-w-52 font-medium"
         />
@@ -215,6 +236,7 @@ export function ReportControls({
             go({ company: value === ALL ? null : (value as ReportParams['company']), person: null })
           }
           className="min-w-44"
+          active={params.company != null}
         />
         {params.type === 'project' ? null : (
           <ChoiceSelect
@@ -223,6 +245,7 @@ export function ReportControls({
             items={personItems}
             onChange={(value) => go({ person: value === ALL ? null : value })}
             className="min-w-44"
+            active={params.person != null}
           />
         )}
         <ChoiceSelect
@@ -231,7 +254,19 @@ export function ReportControls({
           items={projectItems}
           onChange={(value) => go({ app: value === ALL ? null : value })}
           className="min-w-44"
+          active={params.app != null}
         />
+        {filtersOn > 0 ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="pointer-coarse:min-h-11"
+            render={<Link href={reportHref(params, CLEAR_REPORT_FILTERS)} />}
+          >
+            <XIcon aria-hidden />
+            Clear filters
+          </Button>
+        ) : null}
 
         <div className="ml-auto flex items-center gap-2">
           <Button
@@ -254,7 +289,10 @@ export function ReportControls({
         </div>
       </div>
 
-      <p className="text-xs text-muted-foreground">{REPORT_TYPE_HINT[params.type]}</p>
+      <p className="text-xs text-muted-foreground">
+        {REPORT_TYPE_HINT[params.type]}
+        {isYearSummary(params) ? ' For a year this shows totals by month — choose Month to see every day.' : null}
+      </p>
     </div>
   )
 }

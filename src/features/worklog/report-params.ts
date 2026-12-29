@@ -37,13 +37,14 @@ export const REPORT_TYPE_HINT: Record<ReportType, string> = {
     'Where a project stands: hours, tasks, sprint, bugs and meetings. Pick a project, or leave it on All projects for one row each.',
 }
 
-export const REPORT_PERIODS = ['day', 'week', 'month'] as const
+export const REPORT_PERIODS = ['day', 'week', 'month', 'year'] as const
 export type ReportPeriod = (typeof REPORT_PERIODS)[number]
 
 export const REPORT_PERIOD_LABEL: Record<ReportPeriod, string> = {
   day: 'Day',
   week: 'Week',
   month: 'Month',
+  year: 'Year',
 }
 
 export const REPORT_GROUPS = ['person', 'project', 'team', 'employment', 'category'] as const
@@ -170,6 +171,13 @@ export function resolveReportWindow(params: ReportParams, today: string): Report
     to = addDaysIso(from, 6)
     prevDate = addDaysIso(from, -7)
     nextDate = addDaysIso(from, 7)
+  } else if (params.period === 'year') {
+    // A calendar year, January to December (not a financial year).
+    const year = Number(anchor.slice(0, 4))
+    from = `${String(year).padStart(4, '0')}-01-01`
+    to = `${String(year).padStart(4, '0')}-12-31`
+    prevDate = `${String(year - 1).padStart(4, '0')}-01-01`
+    nextDate = `${String(year + 1).padStart(4, '0')}-01-01`
   } else {
     from = shiftMonthFirst(anchor, 0)
     nextDate = shiftMonthFirst(anchor, 1)
@@ -200,6 +208,19 @@ function withSearch(path: string, params: ReportParams): string {
 
 export function reportHref(params: ReportParams, patch: Partial<ReportParams> = {}): string {
   return withSearch('/reports', { ...params, ...patch })
+}
+
+/**
+ * The "who and what" filters: company, person, project. They live in the URL,
+ * so they stay set when the report or period changes — and a filter left on
+ * from an earlier report is easy to miss. "Clear filters" applies this patch
+ * (period and date kept); switching report clears only person and project.
+ */
+export const CLEAR_REPORT_FILTERS = { company: null, person: null, app: null } satisfies Partial<ReportParams>
+
+/** How many of company, person and project are narrowing the report. */
+export function activeFilterCount(params: ReportParams): number {
+  return [params.company, params.person, params.app].filter((value) => value != null).length
 }
 
 export function reportPrintHref(params: ReportParams): string {
