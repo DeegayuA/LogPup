@@ -80,6 +80,8 @@ export function buildEntryPayload(
 export function entryFormProblem(fields: EntryFormFields): string | null {
   const payload = buildEntryPayload(fields)
   if (!payload) return 'Enter a time — "1.5", "90m" and "1h30" all work'
-  const result = validateEntry(payload, { requireAppForTask: false })
+  // requireAppForWork: the form asks for the project BEFORE Add, in the same
+  // words the action would refuse with.
+  const result = validateEntry(payload, { requireAppForTask: false, requireAppForWork: true })
   return result.ok ? null : result.message
 }

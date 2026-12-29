@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   ENTRY_CATEGORIES,
   ENTRY_MINUTES_MAX,
+  PROJECT_REQUIRED_MESSAGE,
   accountedFraction,
   formatHours,
+  needsProject,
   totalMinutes,
   validateEntry,
   type EntryInput,
@@ -187,5 +189,37 @@ describe('validateEntry: note', () => {
 
   it('accepts a missing note — one line is optional', () => {
     expect(validateEntry({ minutes: 60, category: 'other', note: null })).toEqual({ ok: true })
+  })
+})
+
+describe('validateEntry: project required for review, support and other', () => {
+  const save = { requireAppForTask: false, requireAppForWork: true }
+
+  it.each(['review', 'support', 'other'])('refuses a %s entry with no project when saving', (category) => {
+    const result = validateEntry({ minutes: 60, category }, save)
+    expect(result.ok === false && result.problem).toBe('app-required')
+    expect(result.ok === false && result.message).toBe(PROJECT_REQUIRED_MESSAGE)
+  })
+
+  it.each(['review', 'support', 'other'])('accepts a %s entry that names a project', (category) => {
+    expect(validateEntry({ minutes: 60, category, appId: 'app-1' }, save)).toEqual({ ok: true })
+  })
+
+  it.each(['meeting', 'admin', 'learning'])('still accepts a %s entry with no project — company work is real', (category) => {
+    expect(validateEntry({ minutes: 60, category }, save)).toEqual({ ok: true })
+  })
+
+  it('treats an empty-string project as no project', () => {
+    const result = validateEntry({ minutes: 60, category: 'other', appId: '' }, save)
+    expect(result.ok === false && result.problem).toBe('app-required')
+  })
+
+  it('does not apply to AI or offline proposals unless asked, so drafts are not dropped', () => {
+    expect(validateEntry({ minutes: 60, category: 'other' })).toEqual({ ok: true })
+    expect(validateEntry({ minutes: 60, category: 'other' }, { requireAppForTask: false })).toEqual({ ok: true })
+  })
+
+  it('needsProject names exactly review, support and other', () => {
+    expect(ENTRY_CATEGORIES.filter(needsProject)).toEqual(['review', 'support', 'other'])
   })
 })

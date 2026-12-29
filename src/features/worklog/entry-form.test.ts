@@ -58,6 +58,15 @@ describe('entryFormProblem', () => {
     expect(entryFormProblem(fields({ category: 'admin', taskId: null, appId: null }))).toBeNull()
   })
 
+  it('asks for the project on review, support and other time before Add', () => {
+    for (const category of ['review', 'support', 'other'] as const) {
+      expect(entryFormProblem(fields({ category, taskId: null, appId: null }))).toMatch(
+        /^Pick the project this time went to/,
+      )
+      expect(entryFormProblem(fields({ category, taskId: null, appId: 'app-1' }))).toBeNull()
+    }
+  })
+
   // THE BUG. 'task' is the form's default category, so this was the state the
   // form was in the moment it opened: the person typed a time, pressed Add,
   // and the SERVER answered with a sentence about a control the form did not

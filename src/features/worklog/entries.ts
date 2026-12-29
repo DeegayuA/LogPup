@@ -19,6 +19,28 @@ export const ENTRY_CATEGORIES = [
 ] as const
 export type EntryCategory = (typeof ENTRY_CATEGORIES)[number]
 
+/**
+ * The kinds of work that are always FOR a project, so an entry of that kind
+ * must name one. Task is not listed: its project comes from the task.
+ *
+ * WHY THESE THREE. On live, half of December's hours (1,938 h) had no project,
+ * and 79% of those were "Other" — people logging project work under the
+ * catch-all and skipping the optional picker, which left the Project summary
+ * blind to it. Review and support are always about a product. Meeting, admin
+ * and learning stay optional: a company all-hands, admin and a course belong
+ * to no project, and forcing one would make people name a wrong project —
+ * worse than an honest blank. Non-project work goes under Admin or Learning.
+ */
+export const PROJECT_REQUIRED_CATEGORIES: readonly EntryCategory[] = ['review', 'support', 'other']
+
+/** Whether an entry of this kind has to name a project (task entries get theirs from the task). */
+export function needsProject(category: string): boolean {
+  return (PROJECT_REQUIRED_CATEGORIES as readonly string[]).includes(category)
+}
+
+export const PROJECT_REQUIRED_MESSAGE =
+  'Pick the project this time went to — or choose Admin or Learning for work that is not for a project'
+
 /** Mirrors the `worklog_entry_source` pg enum. */
 export const ENTRY_SOURCES = ['manual', 'ai_suggested'] as const
 export type EntrySource = (typeof ENTRY_SOURCES)[number]
@@ -118,9 +140,10 @@ export type EntryInput = {
   taskId?: string | null
   /**
    * Which project the time belongs to. Absent and null both mean "no project",
-   * which is a legitimate answer for admin and learning — forcing a choice
-   * would make people name a wrong project, and a wrong attribution is worse
-   * than an honest blank in every figure built on this.
+   * which is a legitimate answer for meeting, admin and learning — forcing a
+   * choice there would make people name a wrong project. Review, support and
+   * other must name one (PROJECT_REQUIRED_CATEGORIES) when the caller asks
+   * for `requireAppForWork`.
    */
   appId?: string | null
   note?: string | null
@@ -134,6 +157,7 @@ export type EntryProblem =
   | 'task-required'
   | 'task-forbidden'
   | 'app-required-for-task'
+  | 'app-required'
   | 'note-too-long'
 
 export type EntryValidation =
@@ -172,6 +196,15 @@ export type ValidateEntryOptions = {
    * proposed.
    */
   requireAppForTask?: boolean
+  /**
+   * Whether review, support and other entries must name a project.
+   *
+   * TRUE for anything a person SAVES or is about to save (the actions and the
+   * forms). FALSE — the default — for an AI or offline PROPOSAL: the model
+   * never picks a project for these, and dropping every such row would lose
+   * the person's day. The review screens make them pick one before saving.
+   */
+  requireAppForWork?: boolean
 }
 
 export function validateEntry(
@@ -206,11 +239,14 @@ export function validateEntry(
 
   // A task always belongs to a project, so a task entry always can be
   // attributed — and must be, because appId is what survives the task being
-  // deleted. Non-task categories stay free: a meeting may or may not be about
-  // a project, and admin time usually is not.
+  // deleted. Review, support and other must name one too when saving (see
+  // PROJECT_REQUIRED_CATEGORIES); meeting, admin and learning stay free.
   const hasApp = input.appId != null && input.appId !== ''
   if (requireAppForTask && input.category === 'task' && !hasApp) {
     return fail('app-required-for-task', 'That task is not linked to a project')
+  }
+  if (options.requireAppForWork && needsProject(input.category) && !hasApp) {
+    return fail('app-required', PROJECT_REQUIRED_MESSAGE)
   }
 
   if ((input.note?.length ?? 0) > ENTRY_NOTE_MAX) {
