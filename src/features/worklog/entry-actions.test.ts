@@ -241,6 +241,23 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe('"Other project"', () => {
+  it('saves a support entry on "Other project" as no project', async () => {
+    vi.setSystemTime(new Date('2024-01-15T10:00:00Z'))
+    const res = await createWorklogEntry({ day: PAST_DAY, minutes: 60, category: 'support', appId: 'other-project', note: 'Helped HR with a laptop' })
+    expect(res.ok).toBe(true)
+    const entry = insertCalls.find((c) => 'minutes' in c.values)
+    expect(entry?.values.appId).toBeNull()
+  })
+
+  it('refuses it without a note', async () => {
+    vi.setSystemTime(new Date('2024-01-15T10:00:00Z'))
+    const res = await createWorklogEntry({ day: PAST_DAY, minutes: 60, category: 'support', appId: 'other-project' })
+    expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.error).toMatch(/Other project/)
+  })
+})
+
 describe('a locked day (past 10:00 am the next day) cannot be written directly', () => {
   const LOCKED = /^This day is locked/
 

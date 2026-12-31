@@ -27,7 +27,7 @@ import {
   type LineToken,
 } from '@/features/worklog/entry-language'
 import { buildEntryPayload, entryFormProblem } from '@/features/worklog/entry-form'
-import { needsProject } from '@/features/worklog/entries'
+import { needsProject, OTHER_PROJECT, OTHER_PROJECT_LABEL } from '@/features/worklog/entries'
 import { createWorklogEntry } from '@/features/worklog/entry-actions'
 import { setDayNote, upsertDailyWorklog } from '@/features/worklog/actions'
 import { isDayLocked } from '@/features/worklog/worklog-lock'
@@ -855,7 +855,7 @@ export function LogBox({
                   lockedDays.length > 0
                     ? 'Those days are locked (10:00 am the next day). Remove their entries here, then open each day and use "Request a change".'
                     : missingProject > 0
-                    ? 'Pick a project for each highlighted entry — or change its kind to Admin or Learning'
+                    ? 'Pick a project for each highlighted entry — or choose "Other project" and say what it was'
                     : outstanding.length === 0 && blocked.length > 0
                       ? 'Those days have words but no hours and no score — pick a score on each one'
                       : undefined
@@ -1025,6 +1025,7 @@ export function LogBox({
                                 {app.name}
                               </option>
                             ))}
+                            <option value={OTHER_PROJECT}>{OTHER_PROJECT_LABEL}</option>
                           </select>
                           <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
                             {entry.note ?? '—'}

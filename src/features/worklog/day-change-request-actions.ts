@@ -7,7 +7,7 @@ import { changeRequests } from '@/db/schema'
 import { ok, err, type ActionResult } from '@/lib/action-result'
 import { loadActor } from '@/features/auth/actor'
 import { can } from '@/features/auth/capabilities'
-import { validateEntry } from '@/features/worklog/entries'
+import { OTHER_PROJECT, storedAppId, validateEntry } from '@/features/worklog/entries'
 import { WORK_DAY_PATTERN, isFutureWorkDay } from '@/features/worklog/worklog-day'
 import { isDayLocked } from '@/features/worklog/worklog-lock'
 import { formatDate } from '@/features/worklog/report-build'
@@ -34,9 +34,15 @@ import {
  * entry the form itself would have refused.
  */
 
+// A proposed row may pick "Other project" (entries.ts); it is validated as a
+// pick and stored as no project, so the saved request holds only real ids.
+const proposedInput = proposedEntrySchema.extend({
+  appId: z.union([z.string().uuid(), z.literal(OTHER_PROJECT)]).nullable(),
+})
+
 const input = z.object({
   day: z.string().regex(WORK_DAY_PATTERN, 'That is not a day'),
-  entries: z.array(proposedEntrySchema).max(60, 'That is too many entries for one day'),
+  entries: z.array(proposedInput).max(60, 'That is too many entries for one day'),
   reason: z
     .string()
     .trim()
@@ -80,7 +86,9 @@ export async function requestDayChange(
       return err('You already have a request waiting for this day — withdraw it first to send a new one')
     }
 
-    const resolved = await resolveTaskProjects(parsed.data.entries)
+    const resolved = await resolveTaskProjects(
+      parsed.data.entries.map((e) => ({ ...e, appId: storedAppId(e.appId) })),
+    )
     if (!resolved.ok) return err(resolved.message)
 
     const before = await readDaySnapshot(actor.id, day)

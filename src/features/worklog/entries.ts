@@ -29,7 +29,8 @@ export type EntryCategory = (typeof ENTRY_CATEGORIES)[number]
  * blind to it. Review and support are always about a product. Meeting, admin
  * and learning stay optional: a company all-hands, admin and a course belong
  * to no project, and forcing one would make people name a wrong project —
- * worse than an honest blank. Non-project work goes under Admin or Learning.
+ * worse than an honest blank. Non-project work goes under Admin or Learning,
+ * and work for something with no project in LogPup picks "Other project".
  */
 export const PROJECT_REQUIRED_CATEGORIES: readonly EntryCategory[] = ['review', 'support', 'other']
 
@@ -39,7 +40,28 @@ export function needsProject(category: string): boolean {
 }
 
 export const PROJECT_REQUIRED_MESSAGE =
-  'Pick the project this time went to — or choose Admin or Learning for work that is not for a project'
+  'Pick the project this time went to — or choose "Other project" and say what it was'
+
+/**
+ * "OTHER PROJECT" — real work that is not one of the listed projects.
+ *
+ * WHY. Some review, support and other work is for something LogPup has no
+ * project for, and the required picker gave those people no honest answer.
+ * Choosing it is a deliberate pick in the dropdown (the one-line reader never
+ * guesses it), and it needs a note saying what the work was, so the hours are
+ * not the silent blank the rule above was written to stop.
+ *
+ * NOT STORED. The pickers and the actions pass this value; the actions save it
+ * as no project (app_id null) — no fake project row, no migration.
+ */
+export const OTHER_PROJECT = 'other-project'
+export const OTHER_PROJECT_LABEL = 'Other project'
+export const OTHER_PROJECT_NOTE_MESSAGE = 'Say what the work was — "Other project" needs a note'
+
+/** The app id to store: "Other project" is saved as no project. */
+export function storedAppId(appId: string | null | undefined): string | null {
+  return !appId || appId === OTHER_PROJECT ? null : appId
+}
 
 /** Mirrors the `worklog_entry_source` pg enum. */
 export const ENTRY_SOURCES = ['manual', 'ai_suggested'] as const
@@ -158,6 +180,7 @@ export type EntryProblem =
   | 'task-forbidden'
   | 'app-required-for-task'
   | 'app-required'
+  | 'note-required'
   | 'note-too-long'
 
 export type EntryValidation =
@@ -247,6 +270,9 @@ export function validateEntry(
   }
   if (options.requireAppForWork && needsProject(input.category) && !hasApp) {
     return fail('app-required', PROJECT_REQUIRED_MESSAGE)
+  }
+  if (input.appId === OTHER_PROJECT && input.category !== 'task' && !input.note?.trim()) {
+    return fail('note-required', OTHER_PROJECT_NOTE_MESSAGE)
   }
 
   if ((input.note?.length ?? 0) > ENTRY_NOTE_MAX) {

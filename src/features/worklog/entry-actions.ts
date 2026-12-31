@@ -19,6 +19,8 @@ import {
   ENTRY_MINUTES_MIN,
   ENTRY_NOTE_MAX,
   ENTRY_SOURCES,
+  OTHER_PROJECT,
+  storedAppId,
   validateEntry,
 } from '@/features/worklog/entries'
 
@@ -78,7 +80,9 @@ const entryFields = {
   // this from the task rather than trusting the client, so a stale or forged
   // appId cannot attribute somebody's hours to a project the task is not on.
   // For non-task entries it is the caller's answer, and null is legitimate.
-  appId: z.string().uuid('That is not a project').nullable().optional(),
+  // OTHER_PROJECT is a deliberate "not one of the listed projects" (entries.ts);
+  // it passes validation here and is stored as null by storedAppId.
+  appId: z.union([z.string().uuid('That is not a project'), z.literal(OTHER_PROJECT)]).nullable().optional(),
   billable: z.boolean().optional(),
   note: z.string().trim().max(ENTRY_NOTE_MAX, 'That note is too long').nullable().optional(),
 }
@@ -170,7 +174,7 @@ export async function createWorklogEntry(
   // from the task, never from the client. Storing it (rather than joining at
   // read time) is what keeps the hours attributed after the task is deleted —
   // taskId is ON DELETE SET NULL, appId is not derived from it again.
-  const resolvedAppId = await resolveEntryAppId(input.category, input.taskId ?? null, input.appId ?? null)
+  const resolvedAppId = await resolveEntryAppId(input.category, input.taskId ?? null, storedAppId(input.appId))
   if (!resolvedAppId.ok) return err(resolvedAppId.message)
 
   // The rule validateEntry was asked to skip, now that the answer is known.
@@ -308,7 +312,7 @@ export async function updateWorklogEntry(
   // Same server-side resolution as create: a task entry's project comes from
   // the task, never the client. An edit that switches category from 'meeting'
   // to 'task' must RE-derive it rather than keep the meeting's project.
-  const resolvedAppId = await resolveEntryAppId(input.category, input.taskId ?? null, input.appId ?? null)
+  const resolvedAppId = await resolveEntryAppId(input.category, input.taskId ?? null, storedAppId(input.appId))
   if (!resolvedAppId.ok) return err(resolvedAppId.message)
 
   if (input.category === 'task' && resolvedAppId.appId === null) {
