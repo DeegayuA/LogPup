@@ -13,7 +13,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { ENTRY_CATEGORIES, formatHours, validateEntry, type EntryCategory } from '@/features/worklog/entries'
+import {
+  ENTRY_CATEGORIES,
+  formatHours,
+  OTHER_PROJECT,
+  OTHER_PROJECT_LABEL,
+  validateEntry,
+  type EntryCategory,
+} from '@/features/worklog/entries'
 import { parseDuration } from '@/features/worklog/entry-language'
 import { CATEGORY_LABEL } from '@/features/worklog/components/entry-grammar-help'
 import type { WorklogEntryRow } from '@/features/worklog/entry-queries'
@@ -261,7 +268,9 @@ export function DayChangeRequestCard({
                             {(value: string) =>
                               value === NO_APP
                                 ? 'No project'
-                                : (apps.find((a) => a.id === value)?.name ?? row.appName ?? 'Project')
+                                : value === OTHER_PROJECT
+                                  ? OTHER_PROJECT_LABEL
+                                  : (apps.find((a) => a.id === value)?.name ?? row.appName ?? 'Project')
                             }
                           </SelectValue>
                         </SelectTrigger>
@@ -272,6 +281,7 @@ export function DayChangeRequestCard({
                               {a.name}
                             </SelectItem>
                           ))}
+                          <SelectItem value={OTHER_PROJECT}>{OTHER_PROJECT_LABEL}</SelectItem>
                         </SelectContent>
                       </Select>
                     </>

@@ -4,6 +4,9 @@ import {
   ENTRY_CATEGORIES,
   ENTRY_MINUTES_MAX,
   PROJECT_REQUIRED_MESSAGE,
+  OTHER_PROJECT,
+  OTHER_PROJECT_NOTE_MESSAGE,
+  storedAppId,
   accountedFraction,
   formatHours,
   needsProject,
@@ -221,5 +224,31 @@ describe('validateEntry: project required for review, support and other', () => 
 
   it('needsProject names exactly review, support and other', () => {
     expect(ENTRY_CATEGORIES.filter(needsProject)).toEqual(['review', 'support', 'other'])
+  })
+})
+
+describe('validateEntry: "Other project" for work with no listed project', () => {
+  const save = { requireAppForTask: false, requireAppForWork: true }
+
+  it.each(['review', 'support', 'other', 'meeting', 'admin', 'learning'])(
+    'accepts a %s entry on "Other project" with a note',
+    (category) => {
+      expect(validateEntry({ minutes: 60, category, appId: OTHER_PROJECT, note: 'Client demo prep' }, save)).toEqual({ ok: true })
+    },
+  )
+
+  it('needs a note saying what the work was', () => {
+    for (const note of [null, '', '   ']) {
+      const result = validateEntry({ minutes: 60, category: 'support', appId: OTHER_PROJECT, note }, save)
+      expect(result.ok === false && result.problem).toBe('note-required')
+      expect(result.ok === false && result.message).toBe(OTHER_PROJECT_NOTE_MESSAGE)
+    }
+  })
+
+  it('is saved as no project', () => {
+    expect(storedAppId(OTHER_PROJECT)).toBeNull()
+    expect(storedAppId(null)).toBeNull()
+    expect(storedAppId('')).toBeNull()
+    expect(storedAppId('3f1c0a52-0000-4000-8000-000000000001')).toBe('3f1c0a52-0000-4000-8000-000000000001')
   })
 })

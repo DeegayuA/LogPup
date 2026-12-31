@@ -20,6 +20,8 @@ import {
   accountedFraction,
   formatHours,
   needsProject,
+  OTHER_PROJECT,
+  OTHER_PROJECT_LABEL,
   totalMinutes,
   type EntryCategory,
 } from '@/features/worklog/entries'
@@ -928,7 +930,9 @@ export function DayHoursCard({
                               {(value: string) =>
                                 value === NO_APP
                                   ? 'No project'
-                                  : (apps.find((a) => a.id === value)?.name ?? 'No project')
+                                  : value === OTHER_PROJECT
+                                    ? OTHER_PROJECT_LABEL
+                                    : (apps.find((a) => a.id === value)?.name ?? 'No project')
                               }
                             </SelectValue>
                           </SelectTrigger>
@@ -939,6 +943,7 @@ export function DayHoursCard({
                                 {a.name}
                               </SelectItem>
                             ))}
+                            <SelectItem value={OTHER_PROJECT}>{OTHER_PROJECT_LABEL}</SelectItem>
                           </SelectContent>
                         </Select>
                       ) : null}
@@ -1205,7 +1210,9 @@ export function DayHoursCard({
                         {(value: string) =>
                           value === NO_APP
                             ? 'No project'
-                            : (apps.find((a) => a.id === value)?.name ?? 'No project')
+                            : value === OTHER_PROJECT
+                              ? OTHER_PROJECT_LABEL
+                              : (apps.find((a) => a.id === value)?.name ?? 'No project')
                         }
                       </SelectValue>
                     </SelectTrigger>
@@ -1216,6 +1223,7 @@ export function DayHoursCard({
                           {a.name}
                         </SelectItem>
                       ))}
+                      <SelectItem value={OTHER_PROJECT}>{OTHER_PROJECT_LABEL}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
