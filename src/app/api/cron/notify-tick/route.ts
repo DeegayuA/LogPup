@@ -6,7 +6,7 @@ import { db } from '@/db'
 import { notifications, ssoRedemptions } from '@/db/schema'
 import { createNotifications } from '@/features/notifications/notify'
 import { collectWorklogNudgeInputs } from '@/features/worklog/nudge-queries'
-import { nudgeBody, planWorklogNudges } from '@/features/worklog/nudge'
+import { nudgeBody, nudgeTitle, planWorklogNudges } from '@/features/worklog/nudge'
 import { backfillAutoScores } from '@/features/worklog/auto-score-sync'
 import {
   planRetention,
@@ -30,8 +30,8 @@ import {
  *   1. Retention pruning — deletes rows that have outlived their window.
  *      Two tables: notifications, and the spent Attendance SSO handoffs whose
  *      replay-guard rows are dead once the tokens they guard cannot verify.
- *   2. The worklog nudge — tells people with a real backlog of unlogged days
- *      that they have one, with nobody logged in and nothing to open first.
+ *   2. The worklog nudge — tells people with an unlogged day that it is
+ *      missing and when it locks, with nobody logged in and nothing to open.
  *   3. The auto-score backfill — scores days that carry hours and no score.
  *
  * Pruning runs FIRST so the nudge's own rows are never candidates for deletion
@@ -194,17 +194,17 @@ async function pruneExpiredSsoRedemptions(now: Date): Promise<{ deleted: number 
 }
 
 /**
- * Tell people with a real backlog of unlogged days that they have one.
+ * Tell people with an unlogged day that it is missing, and when it locks.
  *
  * WHY A CRON AND NOT A BANNER. The catch-up ledger only reaches somebody who
  * opens /worklog, and the people it exists for are precisely the ones who have
  * not opened it in a week. Nothing in the app could reach them until this step.
  *
- * ONE MESSAGE PER BACKLOG, NOT ONE PER NIGHT. The rung is armed on the oldest
- * unlogged day (nudge.ts), so `createNotifications`' ladder dedupe collapses a
- * re-run over an unchanged backlog to nothing at all, while a new gap opening
- * in front of the old one re-arms it. Without that this handler would mail
- * everybody behind, every night, forever.
+ * ONE MESSAGE PER MISSED DAY, NOT ONE PER NIGHT. The rung is armed on the
+ * newest unlogged day (nudge.ts), so `createNotifications`' ladder dedupe
+ * collapses a re-run over the same gap to nothing at all, while each newly
+ * missed day re-arms it. Without that this handler would mail everybody
+ * behind, every morning, forever.
  *
  * `createNotifications` is best-effort by contract and swallows its own
  * failures, so this step cannot be what fails the tick — but the counts it
@@ -214,6 +214,8 @@ async function pruneExpiredSsoRedemptions(now: Date): Promise<{ deleted: number 
 async function nudgeUnloggedDays(now: Date): Promise<{ considered: number; nudged: number }> {
   const inputs = await collectWorklogNudgeInputs(now)
   const nudges = planWorklogNudges(inputs)
+  const owedBy = new Map(inputs.map((input) => [input.userId, input.owed]))
+  const dayLabel = (iso: string) => format(new Date(`${iso}T12:00:00`), 'EEEE, MMMM d')
   if (nudges.length === 0) return { considered: inputs.length, nudged: 0 }
 
   await createNotifications(
@@ -223,10 +225,8 @@ async function nudgeUnloggedDays(now: Date): Promise<{ considered: number; nudge
       // about the person's own record, which is also why there is no actorId.
       type: 'system' as const,
       kind: 'worklog.gap',
-      title: `${nudge.owed} ${nudge.owed === 1 ? 'day' : 'days'} to log`,
-      body: nudgeBody(nudge, (iso) =>
-        format(new Date(`${iso}T12:00:00`), 'EEEE, MMMM d'),
-      ),
+      title: nudgeTitle(nudge, dayLabel),
+      body: nudgeBody(nudge, dayLabel, now, owedBy.get(nudge.userId)),
       link: '/worklog',
       // No `entity`: this is about the person, not about a row that could be
       // trashed underneath them — which is also why it needs no visibility
@@ -236,7 +236,7 @@ async function nudgeUnloggedDays(now: Date): Promise<{ considered: number; nudge
         mode: 'ladder' as const,
         ladder: 'worklog.gap',
         // The person is the subject, so they are the entity the ladder is
-        // keyed on. One ladder per person, one rung per oldest-unlogged-day.
+        // keyed on. One ladder per person, one rung per newest-unlogged-day.
         entityId: nudge.userId,
         step: 'backlog',
         armedOn: nudge.armedOn,

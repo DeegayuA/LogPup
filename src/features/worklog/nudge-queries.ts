@@ -1,6 +1,6 @@
-import { and, gte, inArray, lte } from 'drizzle-orm'
+import { and, eq, gte, inArray, lte } from 'drizzle-orm'
 import { db } from '@/db'
-import { dailyWorklogs, users, workSchedules } from '@/db/schema'
+import { absences as absencesTable, dailyWorklogs, users, workSchedules } from '@/db/schema'
 import { LK_TIMEZONE, toIsoDateInTimeZone } from '@/lib/lk-holidays'
 import { isoDayAdd } from '@/features/people/iso-day'
 import { absenceDays } from '@/features/worklog/absence-days'
@@ -11,7 +11,7 @@ import { listOrgHolidays } from '@/features/worklog/org-holiday-queries'
 import { getTeamApprovedAbsences, getTeamRoster } from '@/features/worklog/queries'
 import { patternForDay, type ScheduleRow } from '@/features/worklog/schedules'
 import { resolveWorkDay } from '@/features/worklog/worklog-day'
-import type { NudgeInput } from '@/features/worklog/nudge'
+import { withoutPendingLeave, type NudgeInput } from '@/features/worklog/nudge'
 
 /**
  * Everybody's unlogged days, in a FIXED NUMBER OF QUERIES.
@@ -52,7 +52,7 @@ export async function collectWorklogNudgeInputs(now: Date): Promise<NudgeInput[]
   if (roster.length === 0) return []
   const userIds = roster.map((member) => member.userId)
 
-  const [joinRows, logRows, absences, scheduleRows, orgRows] = await Promise.all([
+  const [joinRows, logRows, absences, scheduleRows, orgRows, pendingRows] = await Promise.all([
     // The join day, in bulk. A day before somebody started is not theirs to log
     // and must never be counted against them — the same rule coverage applies
     // per person on the page.
@@ -83,7 +83,34 @@ export async function collectWorklogNudgeInputs(now: Date): Promise<NudgeInput[]
       .from(workSchedules)
       .where(inArray(workSchedules.userId, userIds)),
     listOrgHolidays(),
+    // PENDING leave, read only so the reminder can stay quiet about a day the
+    // person has already asked off for. It exempts nothing in coverage below.
+    db
+      .select({
+        userId: absencesTable.userId,
+        startDate: absencesTable.startDate,
+        endDate: absencesTable.endDate,
+        kind: absencesTable.kind,
+      })
+      .from(absencesTable)
+      .where(
+        and(
+          eq(absencesTable.status, 'pending'),
+          inArray(absencesTable.userId, userIds),
+          lte(absencesTable.startDate, today),
+          gte(absencesTable.endDate, from),
+        ),
+      ),
   ])
+
+  // Whole-day kinds only, as for approved leave: a pending half day still
+  // leaves the day owed, so it does not quiet the reminder.
+  const pendingByUser = new Map<string, { startDate: string; endDate: string }[]>()
+  for (const row of exemptingAbsences(pendingRows)) {
+    const list = pendingByUser.get(row.userId) ?? []
+    list.push({ startDate: row.startDate, endDate: row.endDate })
+    pendingByUser.set(row.userId, list)
+  }
 
   const joinedOn = new Map<string, string>()
   for (const row of joinRows) {
@@ -156,7 +183,10 @@ export async function collectWorklogNudgeInputs(now: Date): Promise<NudgeInput[]
       today,
     })
 
-    const owed = coverage.days.filter((day) => day.status === 'missing').map((day) => day.day)
+    const owed = withoutPendingLeave(
+      coverage.days.filter((day) => day.status === 'missing').map((day) => day.day),
+      pendingByUser.get(member.userId) ?? [],
+    )
     if (owed.length === 0) continue
     out.push({ userId: member.userId, name: member.name, owed })
   }

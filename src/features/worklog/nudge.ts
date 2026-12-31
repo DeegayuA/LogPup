@@ -1,4 +1,5 @@
 import { MAX_BACKFILL_DAYS } from '@/features/worklog/missing-days'
+import { isDayLocked, lockTimeLabel } from '@/features/worklog/worklog-lock'
 
 /**
  * WHO GETS TOLD THEY ARE BEHIND, AND WHEN TO SAY NOTHING.
@@ -18,20 +19,24 @@ import { MAX_BACKFILL_DAYS } from '@/features/worklog/missing-days'
  * job that filed one would be a machine's account of somebody's week wearing
  * their name — the same rule that keeps `worklog.write.any` out of every seat.
  *
- * THE THREE WAYS IT STAYS QUIET, in order of how much damage the alternative
- * does:
+ * HOW OFTEN. Once for EACH newly missed day, at the 9:00 am tick the morning
+ * after — the team rule is "fill each day by the next day", and a day locks at
+ * 9:00 am two days later (worklog-lock.ts), so that morning is the last
+ * whole day to fill it without asking an admin. The message says when it locks.
  *
- *   1. ONE MISSING DAY IS NOT A BACKLOG. Yesterday gets logged this morning by
- *      most people most of the time. A nightly message about it trains everyone
- *      to ignore the channel before the message that matters ever arrives.
- *   2. THE SAME BACKLOG IS ONE MESSAGE, NOT ONE PER NIGHT. The rung is armed on
- *      the OLDEST unlogged day, so a re-run over an unchanged backlog dedupes
- *      to silence and a NEW gap opening re-arms it. That is the ladder mode in
- *      notify-rules.ts, used for exactly this.
- *   3. NOBODY IS TOLD ABOUT DAYS THEY DID NOT OWE. Weekends, holidays and
+ *   1. ONE MESSAGE PER MISSED DAY, NOT ONE PER NIGHT. The rung is armed on the
+ *      NEWEST unlogged day, so a re-run over the same gap dedupes to silence
+ *      (the ladder mode in notify-rules.ts), each new missed day re-arms it,
+ *      and an old locked gap nobody can fix directly never fires again.
+ *   2. NOBODY IS TOLD ABOUT DAYS THEY DID NOT OWE. Weekends, holidays and
  *      approved whole-day leave never reach this function — coverage.ts has
  *      already dropped them — so the count in the message is the count on the
  *      page.
+ *
+ * (It used to wait for TWO missed days, on the reasoning that most people log
+ * yesterday this morning. December's data said otherwise — over half of all
+ * days were logged later than that — and the lock made the morning after the
+ * moment that matters, so it now speaks from the first day.)
  */
 
 /** One person's unlogged days, as coverage reported them. */
@@ -43,32 +48,41 @@ export type NudgeInput = {
 }
 
 /**
- * The backlog worth a message.
+ * Drops the days a person has already explained with a leave request that is
+ * still WAITING for approval — whole-day kinds only (the caller filters).
  *
- * TWO, NOT ONE. Logging yesterday this morning is the normal rhythm, and a
- * nightly nudge about a single day is the message people learn to dismiss
- * without reading — after which the five-day one arrives into a channel they
- * have already tuned out.
+ * ONLY THE REMINDER skips them. Coverage, the reports and the page still count
+ * the day as unlogged until the leave is approved, so nobody escapes a log by
+ * filing a request; they are just not told "no work log" for a day they have
+ * already said they were off. If the leave is rejected the day is unlogged
+ * again on their page.
  */
-export const NUDGE_MIN_OWED = 2
+export function withoutPendingLeave(
+  owed: readonly string[],
+  pending: readonly { startDate: string; endDate: string }[],
+): string[] {
+  return owed.filter((day) => !pending.some((leave) => leave.startDate <= day && day <= leave.endDate))
+}
+
+/** One missed day is enough — the morning after is when it still can be fixed. */
+export const NUDGE_MIN_OWED = 1
 
 export type WorklogNudge = {
   userId: string
   name: string
   /** How many days are unlogged, capped the way the ledger caps its own list. */
   owed: number
-  /** The oldest unlogged day — what the message leads with, and the rung. */
+  /** The oldest unlogged day. */
   oldestDay: string
+  /** The newest unlogged day — usually yesterday; what the message leads with. */
+  newestDay: string
   /**
-   * The ladder rung this nudge is armed on.
+   * The ladder rung this nudge is armed on: the NEWEST unlogged day.
    *
-   * The oldest unlogged day, DELIBERATELY, rather than the count or the date
-   * the tick ran. Armed on the count, clearing one old day and gaining one new
-   * one would look unchanged and stay silent. Armed on the run date, the same
-   * untouched backlog would send a fresh message every single night. Armed on
-   * the oldest day, a person hears once about a backlog and again only when it
-   * grows a new front edge — which is the only thing that has actually changed
-   * about their situation.
+   * The newest, not the oldest or the run date: armed on the run date the
+   * same gap would message every morning; armed on the oldest, a person with
+   * one old locked gap would never hear about yesterday. On the newest, each
+   * newly missed day is said exactly once.
    */
   armedOn: string
 }
@@ -93,7 +107,9 @@ export function planWorklogNudges(
     // Oldest first is the contract, but a caller that sorted the other way
     // would otherwise arm every rung on the newest day and re-fire nightly.
     // Cheap to be certain about the one value the dedupe depends on.
-    const oldestDay = [...row.owed].sort()[0]
+    const sorted = [...row.owed].sort()
+    const oldestDay = sorted[0]
+    const newestDay = sorted[sorted.length - 1]
 
     out.push({
       userId: row.userId,
@@ -103,26 +119,50 @@ export function planWorklogNudges(
       // cannot act on.
       owed: Math.min(row.owed.length, MAX_BACKFILL_DAYS),
       oldestDay,
-      armedOn: oldestDay,
+      newestDay,
+      armedOn: newestDay,
     })
   }
 
   return out
 }
 
+/** The notification's title. */
+export function nudgeTitle(nudge: WorklogNudge, dayLabel: (iso: string) => string): string {
+  return nudge.owed === 1 ? `No work log for ${dayLabel(nudge.newestDay)}` : `${nudge.owed} days to log`
+}
+
 /**
  * The message body, in the studio's own voice.
  *
- * Written here rather than in the route so the wording is covered by the same
- * test as the rule that produces it — and so it stays honest at every value:
- * "2 days" and "14 days" are different situations and neither reads as a
- * telling-off. People take leave and spend days on other work; a blank day is
- * not a fault, and this is a reminder, not a reprimand.
+ * It leads with the day that can still be filled and when it locks, because
+ * that is the one thing the person can act on right now. Days already locked
+ * are counted and pointed at the change request, never listed as a scolding.
+ * A blank day is not a fault — people take leave and spend days on other
+ * work — so this is a reminder, not a reprimand.
  */
-export function nudgeBody(nudge: WorklogNudge, dayLabel: (iso: string) => string): string {
-  const days = `${nudge.owed} ${nudge.owed === 1 ? 'day' : 'days'}`
+export function nudgeBody(
+  nudge: WorklogNudge,
+  dayLabel: (iso: string) => string,
+  now: Date,
+  owedDays: readonly string[] = [nudge.newestDay],
+): string {
+  const locked = owedDays.filter((day) => isDayLocked(day, now)).length
+  const newestOpen = !isDayLocked(nudge.newestDay, now)
+  const lockedNote =
+    locked > 0
+      ? ` ${locked} older ${locked === 1 ? 'day is' : 'days are'} already locked — open ${locked === 1 ? 'it' : 'each'} and send a change request.`
+      : ''
+
+  if (!newestOpen) {
+    return `${nudge.owed} ${nudge.owed === 1 ? 'day' : 'days'} without a log, and locked now — open each day and send a change request.`
+  }
+  if (nudge.owed === 1) {
+    return `${dayLabel(nudge.newestDay)} has no work log yet. Please fill it in before it locks at ${lockTimeLabel(nudge.newestDay)}.`
+  }
   return (
-    `${days} without a log, oldest is ${dayLabel(nudge.oldestDay)}. ` +
-    'Write them all out in one go — LogPup reads dates, projects and hours out of a paragraph.'
+    `${nudge.owed} days without a log, the latest is ${dayLabel(nudge.newestDay)}. ` +
+    `Fill in the open days before they lock (${dayLabel(nudge.newestDay)} locks at ${lockTimeLabel(nudge.newestDay)}) — you can write them all out in one go.` +
+    lockedNote
   )
 }

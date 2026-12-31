@@ -3,7 +3,9 @@ import { MAX_BACKFILL_DAYS } from '@/features/worklog/missing-days'
 import {
   NUDGE_MIN_OWED,
   nudgeBody,
+  nudgeTitle,
   planWorklogNudges,
+  withoutPendingLeave,
   type NudgeInput,
 } from '@/features/worklog/nudge'
 
@@ -14,18 +16,18 @@ const person = (owed: string[], userId = 'u1'): NudgeInput => ({
 })
 
 describe('who gets a message', () => {
-  it('notifies somebody with a real backlog', () => {
-    const nudges = planWorklogNudges([person(['2026-08-30', '2026-09-01', '2026-09-02'])])
+  it('notifies somebody who missed yesterday — one day is enough', () => {
+    expect(NUDGE_MIN_OWED).toBe(1)
+    const nudges = planWorklogNudges([person(['2026-09-02'])])
     expect(nudges).toHaveLength(1)
-    expect(nudges[0].owed).toBe(3)
-    expect(nudges[0].oldestDay).toBe('2026-08-30')
+    expect(nudges[0].newestDay).toBe('2026-09-02')
   })
 
-  /* Yesterday gets logged this morning by most people most days. A nightly
-     message about one day trains everyone to ignore the channel before the
-     five-day message ever arrives. */
-  it('says nothing about a single missing day', () => {
-    expect(planWorklogNudges([person(['2026-09-02'])])).toEqual([])
+  it('notifies somebody with a longer backlog', () => {
+    const nudges = planWorklogNudges([person(['2026-08-30', '2026-09-01', '2026-09-02'])])
+    expect(nudges[0].owed).toBe(3)
+    expect(nudges[0].oldestDay).toBe('2026-08-30')
+    expect(nudges[0].newestDay).toBe('2026-09-02')
   })
 
   it('says nothing to somebody up to date', () => {
@@ -33,94 +35,97 @@ describe('who gets a message', () => {
   })
 
   it('takes a caller-supplied threshold', () => {
-    expect(planWorklogNudges([person(['2026-09-02'])], { minOwed: 1 })).toHaveLength(1)
-  })
-
-  it('has a default threshold of more than one day', () => {
-    expect(NUDGE_MIN_OWED).toBeGreaterThan(1)
+    expect(planWorklogNudges([person(['2026-09-02'])], { minOwed: 2 })).toEqual([])
   })
 
   it('keeps the roster order it was given', () => {
-    const nudges = planWorklogNudges([
-      person(['2026-09-01', '2026-09-02'], 'b'),
-      person(['2026-09-01', '2026-09-02'], 'a'),
-    ])
+    const nudges = planWorklogNudges([person(['2026-09-02'], 'b'), person(['2026-09-02'], 'a')])
     expect(nudges.map((n) => n.userId)).toEqual(['b', 'a'])
   })
 })
 
-describe('the ladder rung', () => {
-  /* THE WHOLE POINT OF THE RUNG. Armed on the run date, an untouched backlog
-     would send a message every night forever. */
-  it('arms on the oldest unlogged day, not on the count or the date', () => {
-    const nudge = planWorklogNudges([person(['2026-08-30', '2026-09-01'])])[0]
-    expect(nudge.armedOn).toBe('2026-08-30')
+describe('the ladder rung — once per missed day', () => {
+  it('arms on the newest unlogged day', () => {
+    expect(planWorklogNudges([person(['2026-08-30', '2026-09-01'])])[0].armedOn).toBe('2026-09-01')
   })
 
-  it('re-arms when a new gap opens in front of the old one', () => {
-    const before = planWorklogNudges([person(['2026-09-01', '2026-09-02'])])[0]
-    const after = planWorklogNudges([person(['2026-08-30', '2026-09-01', '2026-09-02'])])[0]
+  it('re-arms when a new day is missed, even behind an old locked gap', () => {
+    const before = planWorklogNudges([person(['2026-08-10', '2026-09-01'])])[0]
+    const after = planWorklogNudges([person(['2026-08-10', '2026-09-01', '2026-09-02'])])[0]
     expect(after.armedOn).not.toBe(before.armedOn)
   })
 
-  /* Same oldest day, one more recent day added: the situation has not changed
-     in the way a person needs telling about again. */
-  it('stays on the same rung when the backlog only grows at the near end', () => {
-    const before = planWorklogNudges([person(['2026-08-30', '2026-09-01'])])[0]
-    const after = planWorklogNudges([person(['2026-08-30', '2026-09-01', '2026-09-02'])])[0]
-    expect(after.armedOn).toBe(before.armedOn)
+  it('stays on the same rung when nothing new was missed', () => {
+    const a = planWorklogNudges([person(['2026-08-30', '2026-09-01'])])[0]
+    const b = planWorklogNudges([person(['2026-08-30', '2026-09-01'])])[0]
+    expect(b.armedOn).toBe(a.armedOn)
   })
 
-  it('finds the oldest day even from a caller that sorted the other way', () => {
+  it('finds the newest day even from a caller that sorted the other way', () => {
     const nudge = planWorklogNudges([person(['2026-09-02', '2026-09-01', '2026-08-30'])])[0]
-    expect(nudge.armedOn).toBe('2026-08-30')
+    expect(nudge.armedOn).toBe('2026-09-02')
     expect(nudge.oldestDay).toBe('2026-08-30')
   })
 })
 
 describe('the count it reports', () => {
-  /* Telling somebody they are 60 days behind when the ledger offers them 14 to
-     fill in is a number they cannot act on. */
   it('caps at what the catch-up ledger will actually show', () => {
-    const many = Array.from(
-      { length: 60 },
-      (_, i) => `2026-06-${String((i % 28) + 1).padStart(2, '0')}`,
-    )
+    const many = Array.from({ length: 60 }, (_, i) => `2026-06-${String((i % 28) + 1).padStart(2, '0')}`)
     expect(planWorklogNudges([person(many)])[0].owed).toBe(MAX_BACKFILL_DAYS)
-  })
-
-  it('reports the real number below the cap', () => {
-    expect(planWorklogNudges([person(['2026-09-01', '2026-09-02'])])[0].owed).toBe(2)
   })
 })
 
 describe('the message', () => {
   const label = (iso: string) => `label(${iso})`
+  // 9:00 Colombo on 3 Sep: 2 Sep is still open (locks 9:00 on 4 Sep).
+  const NOW = new Date('2026-09-03T03:30:00Z')
 
-  it('names the count and the oldest day', () => {
-    const nudge = planWorklogNudges([person(['2026-08-30', '2026-09-01'])])[0]
-    const body = nudgeBody(nudge, label)
-    expect(body).toContain('2 days')
-    expect(body).toContain('label(2026-08-30)')
+  it('one missed day: names it and when it locks', () => {
+    const nudge = planWorklogNudges([person(['2026-09-02'])])[0]
+    expect(nudgeTitle(nudge, label)).toBe('No work log for label(2026-09-02)')
+    const body = nudgeBody(nudge, label, NOW, ['2026-09-02'])
+    expect(body).toContain('label(2026-09-02) has no work log yet')
+    expect(body).toContain('locks at 9:00 am on Fri 4 Sep')
   })
 
-  it('stays grammatical at one day', () => {
-    const nudge = planWorklogNudges([person(['2026-09-01'])], { minOwed: 1 })[0]
-    expect(nudgeBody(nudge, label)).toContain('1 day without')
+  it('a backlog: leads with the open day and points locked days at a request', () => {
+    const owed = ['2026-08-20', '2026-08-21', '2026-09-02']
+    const nudge = planWorklogNudges([person(owed)])[0]
+    const body = nudgeBody(nudge, label, NOW, owed)
+    expect(nudgeTitle(nudge, label)).toBe('3 days to log')
+    expect(body).toContain('the latest is label(2026-09-02)')
+    expect(body).toContain('2 older days are already locked')
+    expect(body).toContain('change request')
+    expect(body).toContain('one go')
   })
 
-  /* A blank day is not a fault — people take leave and spend days on other
-     work. The message is a reminder and must never read as a reprimand. */
+  it('when everything is already locked, says so', () => {
+    const nudge = planWorklogNudges([person(['2026-08-20'])])[0]
+    expect(nudgeBody(nudge, label, NOW, ['2026-08-20'])).toContain('locked now')
+  })
+
   it('does not scold', () => {
-    const nudge = planWorklogNudges([person(['2026-08-30', '2026-09-01'])])[0]
-    const body = nudgeBody(nudge, label).toLowerCase()
+    const owed = ['2026-08-20', '2026-09-02']
+    const nudge = planWorklogNudges([person(owed)])[0]
+    const body = nudgeBody(nudge, label, NOW, owed).toLowerCase()
     for (const word of ['fail', 'overdue', 'must', 'required', 'warning', 'behind schedule']) {
       expect(body).not.toContain(word)
     }
   })
+})
 
-  it('points at the one-paragraph route rather than at a form', () => {
-    const nudge = planWorklogNudges([person(['2026-08-30', '2026-09-01'])])[0]
-    expect(nudgeBody(nudge, label)).toContain('one go')
+describe('pending leave', () => {
+  it('skips days covered by a leave request still waiting for approval', () => {
+    const owed = ['2026-09-01', '2026-09-02', '2026-09-03']
+    expect(withoutPendingLeave(owed, [{ startDate: '2026-09-02', endDate: '2026-09-03' }])).toEqual(['2026-09-01'])
+  })
+
+  it('leaves every day when nothing is pending', () => {
+    expect(withoutPendingLeave(['2026-09-01'], [])).toEqual(['2026-09-01'])
+  })
+
+  it('so somebody whose only missed day is on pending leave gets no message', () => {
+    const owed = withoutPendingLeave(['2026-09-02'], [{ startDate: '2026-09-02', endDate: '2026-09-02' }])
+    expect(planWorklogNudges([person(owed)])).toEqual([])
   })
 })
