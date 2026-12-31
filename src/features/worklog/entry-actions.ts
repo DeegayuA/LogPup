@@ -39,7 +39,7 @@ import {
  * cross-field category/task rule, so the action and any UI that pre-validates
  * cannot drift into two different answers.
  *
- * LOCKED DAYS. A day closes at 9:00 am the next day (worklog-lock.ts). Create,
+ * LOCKED DAYS. A day closes at 9:00 am two days later (worklog-lock.ts). Create,
  * update and delete all refuse a locked day here, on the server, whatever the
  * page showed — the only way to change one after that is a change request an
  * admin approves (day-change-request-actions.ts).

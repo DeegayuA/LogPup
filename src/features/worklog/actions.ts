@@ -49,7 +49,7 @@ export async function upsertDailyWorklog(
   if (!parsed.success) return err(parsed.error.issues[0].message)
 
   if (isFutureWorkDay(parsed.data.day, new Date())) return err('That day has not happened yet')
-  // The score and the note lock with the hours: 9:00 am the next day.
+  // The score and the note lock with the hours: 9:00 am two days later.
   if (isDayLocked(parsed.data.day, new Date())) return err(DAY_LOCKED_MESSAGE)
 
   const noteValue = parsed.data.note?.trim() ? parsed.data.note.trim() : null

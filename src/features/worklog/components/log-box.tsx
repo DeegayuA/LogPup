@@ -846,7 +846,7 @@ export function LogBox({
                 disabled={busy || outstanding.length === 0 || missingProject > 0 || lockedDays.length > 0}
                 title={
                   lockedDays.length > 0
-                    ? 'Those days are locked (9:00 am the next day). Remove their entries here, then open each day and use "Request a change".'
+                    ? 'Those days are locked (9:00 am two days later). Remove their entries here, then open each day and use "Request a change".'
                     : missingProject > 0
                     ? 'Pick a project for each highlighted entry — or change its kind to Admin or Learning'
                     : outstanding.length === 0 && blocked.length > 0
