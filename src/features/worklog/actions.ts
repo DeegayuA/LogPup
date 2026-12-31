@@ -10,6 +10,7 @@ import { ok, err, type ActionResult } from '@/lib/action-result'
 import { logActivity } from '@/features/activity/log'
 import { PERCENT_MAX, PERCENT_MIN, WORK_DAY_PATTERN, isFutureWorkDay } from './worklog-day'
 import { syncAutoScore } from '@/features/worklog/auto-score-sync'
+import { DAY_LOCKED_MESSAGE, isDayLocked } from '@/features/worklog/worklog-lock'
 
 const worklogInput = z.object({
   // Taken from the client so somebody can still fill in yesterday, but never
@@ -48,6 +49,8 @@ export async function upsertDailyWorklog(
   if (!parsed.success) return err(parsed.error.issues[0].message)
 
   if (isFutureWorkDay(parsed.data.day, new Date())) return err('That day has not happened yet')
+  // The score and the note lock with the hours: 10:00 am the next day.
+  if (isDayLocked(parsed.data.day, new Date())) return err(DAY_LOCKED_MESSAGE)
 
   const noteValue = parsed.data.note?.trim() ? parsed.data.note.trim() : null
 
@@ -133,6 +136,7 @@ export async function setDayNote(
 
   const parsed = noteInput.safeParse({ day, note })
   if (!parsed.success) return err(parsed.error.issues[0].message)
+  if (isDayLocked(parsed.data.day, new Date())) return err(DAY_LOCKED_MESSAGE)
 
   const noteValue = parsed.data.note?.trim() ? parsed.data.note.trim() : null
 
@@ -171,6 +175,7 @@ export async function resetDayScoreToHours(day: string): Promise<ActionResult<vo
   const session = await auth()
   if (!session?.user) return err('Not signed in')
   if (!WORK_DAY_PATTERN.test(day)) return err('That is not a day')
+  if (isDayLocked(day, new Date())) return err(DAY_LOCKED_MESSAGE)
 
   const updated = await db
     .update(dailyWorklogs)

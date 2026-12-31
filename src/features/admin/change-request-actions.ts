@@ -19,6 +19,8 @@ import {
   isSupportedEntityType,
   type SupportedEntityType,
 } from '@/features/admin/change-request-appliers'
+import { DAY_CHANGE_ENTITY } from '@/features/worklog/day-change-request'
+import { applyApprovedDayChange } from '@/features/worklog/day-change-server'
 
 function unexpected(context: string, error: unknown): ActionResult<never> {
   console.error(`[change-requests] ${context}`, error)
@@ -166,6 +168,18 @@ export async function approveChangeRequest(
 
     const leadId = request.entityType === 'app' ? await leadIdFor(request.appId) : null
     if (!mayReview(actor, { ...request, leadId })) return err('Not allowed')
+
+    // A locked work-log day: its own applier, because one request is several
+    // entry writes (add, change, remove), not one row's diff.
+    if (request.entityType === DAY_CHANGE_ENTITY) {
+      const applied = await applyApprovedDayChange(request, actor.id, parsed.data.note ?? null)
+      if (!applied.ok) return err(applied.message)
+      await notifyDecision(request.id, request.requesterId, actor.id, 'approved', parsed.data.note)
+      revalidatePath('/worklog')
+      revalidatePath('/admin', 'layout')
+      return ok(undefined)
+    }
+
     if (!isSupportedEntityType(request.entityType)) return err('This request cannot be applied')
 
     const entityType = request.entityType as SupportedEntityType
@@ -267,6 +281,7 @@ export async function rejectChangeRequest(
 
     await notifyDecision(request.id, request.requesterId, actor.id, 'rejected', parsed.data.note)
 
+    revalidatePath('/worklog')
     revalidatePath('/admin', 'layout')
     return ok(undefined)
   } catch (error) {
@@ -327,6 +342,7 @@ export async function withdrawChangeRequest(raw: { id: string }): Promise<Action
       .set({ status: 'withdrawn', updatedAt: new Date() })
       .where(and(eq(changeRequests.id, request.id), eq(changeRequests.status, 'pending')))
 
+    revalidatePath('/worklog')
     revalidatePath('/admin', 'layout')
     return ok(undefined)
   } catch (error) {

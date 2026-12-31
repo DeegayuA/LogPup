@@ -12,6 +12,7 @@ import { loadActor } from '@/features/auth/actor'
 import { can } from '@/features/auth/capabilities'
 import { WORK_DAY_PATTERN, isFutureWorkDay } from '@/features/worklog/worklog-day'
 import { syncAutoScore } from '@/features/worklog/auto-score-sync'
+import { DAY_LOCKED_MESSAGE, isDayLocked } from '@/features/worklog/worklog-lock'
 import {
   ENTRY_CATEGORIES,
   ENTRY_MINUTES_MAX,
@@ -37,6 +38,11 @@ import {
  * restated: zod covers the per-field shapes and `validateEntry` covers the
  * cross-field category/task rule, so the action and any UI that pre-validates
  * cannot drift into two different answers.
+ *
+ * LOCKED DAYS. A day closes at 10:00 am the next day (worklog-lock.ts). Create,
+ * update and delete all refuse a locked day here, on the server, whatever the
+ * page showed — the only way to change one after that is a change request an
+ * admin approves (day-change-request-actions.ts).
  */
 
 function unexpected(context: string, error: unknown): ActionResult<never> {
@@ -144,6 +150,7 @@ export async function createWorklogEntry(
   // A work log records what happened, and today's entries stay editable all
   // day, so there is never a reason to write a future one.
   if (isFutureWorkDay(input.day, new Date())) return err('That day has not happened yet')
+  if (isDayLocked(input.day, new Date())) return err(DAY_LOCKED_MESSAGE)
 
   // The cross-field rule, from the shared module rather than restated here.
   //
@@ -154,7 +161,7 @@ export async function createWorklogEntry(
   // with "That task is not linked to a project" and never reached the code
   // that would have supplied one. The rule is not skipped, it is MOVED to
   // below the resolution, where the fact it asks about actually exists.
-  const valid = validateEntry(input, { requireAppForTask: false })
+  const valid = validateEntry(input, { requireAppForTask: false, requireAppForWork: true })
   if (!valid.ok) return err(valid.message)
 
   const note = input.note?.trim() ? input.note.trim() : null
@@ -293,7 +300,7 @@ export async function updateWorklogEntry(
   const input = parsed.data
 
   // Same reason as create: the project is not known until the task is read.
-  const valid = validateEntry(input, { requireAppForTask: false })
+  const valid = validateEntry(input, { requireAppForTask: false, requireAppForWork: true })
   if (!valid.ok) return err(valid.message)
 
   const note = input.note?.trim() ? input.note.trim() : null
@@ -322,6 +329,7 @@ export async function updateWorklogEntry(
         eq(liveWorklogEntries.userId, actor.id),
       ))
     if (!existing) return err('That entry no longer exists')
+    if (isDayLocked(existing.day, new Date())) return err(DAY_LOCKED_MESSAGE)
 
     await db
       .update(worklogEntries)
@@ -386,6 +394,7 @@ export async function deleteWorklogEntry(
     // Already gone reads as gone rather than as an error: deleting twice is
     // a double-tap, not a failure the person needs to be told about.
     if (!existing) return ok(undefined)
+    if (isDayLocked(existing.day, new Date())) return err(DAY_LOCKED_MESSAGE)
 
     await db
       .update(worklogEntries)

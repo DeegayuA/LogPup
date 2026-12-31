@@ -6,33 +6,49 @@ import { CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { submitOnboarding } from '@/features/onboarding/actions'
+import { COMPANY_NAMES, type CompanyName } from '@/features/worklog/companies'
+
+const COMPANY_ITEMS = COMPANY_NAMES.map((name) => ({ value: name, label: name }))
 
 // Collects the two things an admin needs to review a pending self-signup:
-// phone + organization. `derivedOrg` (from src/lib/org-from-domain.ts, keyed
-// off the caller's own email — see the /pending server component) makes the
-// organization field read-only-ish rather than editable, since the server
-// action always re-derives and prefers it anyway; a client edit there
-// wouldn't stick.
+// phone + company. `derivedOrg` is set only when the caller's email domain
+// names one of the companies (see the /pending server component); it shows
+// as read-only text, since the server action re-derives and prefers it.
+// Everyone else — gmail and other personal addresses included — MUST pick a
+// company from the list: there is no "Personal" and no free text, because the
+// company is what the Reports company filter reads.
 export function OnboardingForm({
   initialPhone,
   derivedOrg,
 }: {
   initialPhone: string | null
-  derivedOrg: string | undefined
+  derivedOrg: CompanyName | undefined
 }) {
   const [isPending, startTransition] = useTransition()
   const [submitted, setSubmitted] = useState(false)
   const [phone, setPhone] = useState(initialPhone ?? '')
-  const [organization, setOrganization] = useState('')
+  const [organization, setOrganization] = useState<CompanyName | ''>('')
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const company = derivedOrg ?? organization
+    if (!company) {
+      toast.error('Pick your company')
+      return
+    }
     startTransition(async () => {
       try {
         const res = await submitOnboarding({
           phone,
-          organization: derivedOrg ?? organization,
+          organization: company,
         })
         if (!res.ok) {
           toast.error(res.error)
@@ -83,24 +99,36 @@ export function OnboardingForm({
         // value the admin most needs the user to VERIFY below AA contrast and
         // out of the tab order. Text is honest about being text.
         <div className="flex flex-col gap-1">
-          <span className="text-sm font-medium">Company / organization</span>
+          <span className="text-sm font-medium">Company</span>
           <p className="text-sm">{derivedOrg}</p>
           <p className="text-xs text-muted-foreground">Detected from your email domain.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          <Label htmlFor="onboarding-org">Company / organization</Label>
-          <Input
-            id="onboarding-org"
-            value={organization}
-            onChange={(event) => setOrganization(event.target.value)}
+          <Label id="onboarding-org-label" htmlFor="onboarding-org">
+            Company <span className="text-muted-foreground">(required)</span>
+          </Label>
+          <Select
+            value={organization || null}
+            items={COMPANY_ITEMS}
+            onValueChange={(next) => {
+              if (typeof next === 'string') setOrganization(next as CompanyName)
+            }}
             disabled={isPending}
-            maxLength={30}
-            required
-            placeholder="Your company name"
-          />
+          >
+            <SelectTrigger id="onboarding-org" aria-labelledby="onboarding-org-label" className="w-full">
+              <SelectValue placeholder="Choose your company" />
+            </SelectTrigger>
+            <SelectContent>
+              {COMPANY_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <p className="text-xs text-muted-foreground">
-            Not on a known company domain — type it in, an admin can adjust it later.
+            The company that hired you. An admin checks it when approving you.
           </p>
         </div>
       )}

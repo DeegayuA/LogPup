@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CalendarOff,
   ClipboardCheck,
+  FileText,
   Coins,
   GaugeCircle,
   History,
@@ -98,6 +99,23 @@ export const progressNavItem: NavItem = {
   key: 'R',
 }
 
+/**
+ * /reports — every work-log report (progress, hours, entries, leave, missing
+ * logs) on one page, with print/PDF and CSV export.
+ *
+ * Same gate as Progress and for the same reason: it reads other people's
+ * work logs, so it is offered exactly where `worklog.view` is granted and
+ * sits directly under Progress.
+ *
+ * 'T' — the letter left in "reporTs" (R is Progress, P is People).
+ */
+export const reportsNavItem: NavItem = {
+  href: '/reports',
+  label: 'Reports',
+  icon: FileText,
+  key: 'T',
+}
+
 // Admin-only nav, appended after the primary nav. Gated on `isAdmin` the
 // same way in every surface — see getVisibleNavItems below.
 //
@@ -141,6 +159,6 @@ export function getVisibleNavItems(isAdmin: boolean, canSeeProgress = false): Na
   // it. Optional parameter so the four existing call sites and their tests
   // keep their meaning — "no answer given" reads as "not granted", which is
   // the safe direction for a row that leads to a gated page.
-  const primary = canSeeProgress ? [...navItems, progressNavItem] : navItems
+  const primary = canSeeProgress ? [...navItems, progressNavItem, reportsNavItem] : navItems
   return isAdmin ? [...primary, ...adminNavItems] : primary
 }

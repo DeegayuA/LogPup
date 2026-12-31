@@ -27,8 +27,10 @@ import {
   type LineToken,
 } from '@/features/worklog/entry-language'
 import { buildEntryPayload, entryFormProblem } from '@/features/worklog/entry-form'
+import { needsProject } from '@/features/worklog/entries'
 import { createWorklogEntry } from '@/features/worklog/entry-actions'
 import { setDayNote, upsertDailyWorklog } from '@/features/worklog/actions'
+import { isDayLocked } from '@/features/worklog/worklog-lock'
 import { createAbsence } from '@/features/worklog/absence-actions'
 import { readCatchUpText, type CatchUpDayFacts } from '@/features/worklog/catch-up-actions'
 import {
@@ -434,6 +436,13 @@ export function LogBox({
       if (!res.ok) return { ok: false, error: res.error }
     }
 
+    /* LEAVE IS NEVER LOCKED. A day past its lock (worklog-lock.ts) can still
+       get leave filed — that is a request a manager decides, not a change to
+       the log. Only hours, score and note are locked, and Save already waits
+       while a locked day carries hours or a score, so all that can remain
+       here is a note: skipped, rather than failing the leave that just went in. */
+    if (isDayLocked(row.day, new Date())) return { ok: true, added, duplicates }
+
     /* HOURS BEFORE THE SCORE, now — the reverse of what this did originally.
        Writing the entries is what creates the day's record, because saving
        hours derives a score from them (auto-score.ts). A day the person left
@@ -534,6 +543,20 @@ export function LogBox({
      separately so the button can say what is missing instead. */
   const blocked = review.filter(
     (row) => !row.done && !hasSomethingToSave(row) && Boolean(row.note),
+  )
+  /* Entries still waiting for a project. Review, support and other must name
+     one (entries.ts PROJECT_REQUIRED_CATEGORIES) and the reader rarely knows
+     which, so Save waits for them rather than failing halfway through a week
+     with some days written and others not. */
+  const missingProject = outstanding.reduce(
+    (count, row) => count + row.entries.filter((e) => needsProject(e.category) && !e.appId).length,
+    0,
+  )
+  /* Days past their 10:00 am lock (worklog-lock.ts). Their hours and score can
+     only change by a change request now, so Save waits rather than writing
+     the open days and failing on these. Leave alone is still fine to file. */
+  const lockedDays = outstanding.filter(
+    (row) => isDayLocked(row.day, new Date()) && (row.entries.length > 0 || row.percent !== null),
   )
   /* Days that will STILL have no score after saving. A day with hours scores
      itself, so counting it here was the warning crying wolf about the common
@@ -827,20 +850,28 @@ export function LogBox({
                 type="button"
                 size="sm"
                 onClick={saveAll}
-                disabled={busy || outstanding.length === 0}
+                disabled={busy || outstanding.length === 0 || missingProject > 0 || lockedDays.length > 0}
                 title={
-                  outstanding.length === 0 && blocked.length > 0
-                    ? 'Those days have words but no hours and no score — pick a score on each one'
-                    : undefined
+                  lockedDays.length > 0
+                    ? 'Those days are locked (10:00 am the next day). Remove their entries here, then open each day and use "Request a change".'
+                    : missingProject > 0
+                    ? 'Pick a project for each highlighted entry — or change its kind to Admin or Learning'
+                    : outstanding.length === 0 && blocked.length > 0
+                      ? 'Those days have words but no hours and no score — pick a score on each one'
+                      : undefined
                 }
               >
                 {busy ? (
                   <Loader2Icon className="animate-spin motion-reduce:animate-none" aria-hidden />
                 ) : null}
                 {/* NAMES WHAT IS MISSING rather than counting to zero. */}
-                {outstanding.length === 0 && blocked.length > 0
-                  ? `Score ${blocked.length} ${blocked.length === 1 ? 'day' : 'days'} to save`
-                  : `Save ${outstanding.length} ${outstanding.length === 1 ? 'day' : 'days'}`}
+                {lockedDays.length > 0
+                  ? `${lockedDays.length} ${lockedDays.length === 1 ? 'day is' : 'days are'} locked`
+                  : missingProject > 0
+                  ? `Pick a project for ${missingProject} ${missingProject === 1 ? 'entry' : 'entries'}`
+                  : outstanding.length === 0 && blocked.length > 0
+                    ? `Score ${blocked.length} ${blocked.length === 1 ? 'day' : 'days'} to save`
+                    : `Save ${outstanding.length} ${outstanding.length === 1 ? 'day' : 'days'}`}
               </Button>
             </div>
           </div>
@@ -893,6 +924,11 @@ export function LogBox({
                       <span className="font-heading text-xs font-bold text-foreground">
                         {dayLabel(row.day)}
                       </span>
+                      {!row.done && isDayLocked(row.day, new Date()) ? (
+                        <span className="rounded bg-warning/15 px-1.5 py-0.5 font-mono text-2xs text-warning">
+                          Locked — request a change on that day
+                        </span>
+                      ) : null}
                       {facts?.fraction === 0.5 ? (
                         <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-2xs">
                           Half day
@@ -970,15 +1006,20 @@ export function LogBox({
                               setEntryApp(row.day, index, event.target.value || null)
                             }
                             aria-label="Project for this entry"
+                            aria-invalid={!row.done && needsProject(entry.category) && !entry.appId}
                             className={cn(
                               'max-w-40 shrink-0 cursor-pointer truncate rounded border-0 py-px pl-1 pr-4 text-2xs outline-none',
                               'focus-visible:ring-2 focus-visible:ring-ring',
                               entry.appId
                                 ? 'bg-event-3/20 text-foreground'
-                                : 'bg-muted/60 text-muted-foreground',
+                                : needsProject(entry.category) && !row.done
+                                  ? 'bg-destructive/10 text-destructive ring-1 ring-destructive/40'
+                                  : 'bg-muted/60 text-muted-foreground',
                             )}
                           >
-                            <option value="">No project</option>
+                            <option value="">
+                              {needsProject(entry.category) ? 'Pick a project' : 'No project'}
+                            </option>
                             {apps.map((app) => (
                               <option key={app.id} value={app.id}>
                                 {app.name}

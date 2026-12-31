@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { normalizePhone } from '@/lib/phone'
+import { COMPANY_NAMES } from '@/features/worklog/companies'
 
 // Kept in its own module (not inline in actions.ts) for two reasons: a
 // 'use server' file may only export async functions — a zod schema can't
@@ -14,17 +15,13 @@ export const onboardingInput = z.object({
     .refine((value) => normalizePhone(value) !== null, {
       message: 'That does not look like a phone number',
     }),
-  // Only actually used when the caller's email domain doesn't map to a known
-  // company (src/lib/org-from-domain.ts) — submitOnboarding re-derives the
-  // organization from the caller's own session email and that always wins
-  // when present, regardless of what's submitted here. Still validated the
-  // same way either way, since a derivable org skips rendering this input at
-  // all (see the onboarding form) rather than sending it disabled.
-  organization: z
-    .string()
-    .trim()
-    .min(1, 'Company / organization is required')
-    .max(30, 'Keep it under 30 characters'),
+  // One of the group's companies, picked from a list — never free text, and
+  // never "Personal": the company is what the Reports company filter reads,
+  // so a typed or personal value would leave the person out of every company
+  // report. Only used when the caller's email domain does not already name
+  // one of the companies — submitOnboarding re-derives that from the session
+  // email and it wins when present.
+  organization: z.enum(COMPANY_NAMES, { error: 'Pick your company' }),
 })
 
 export type OnboardingInput = z.infer<typeof onboardingInput>

@@ -19,7 +19,12 @@ import {
 } from '@/components/ui/command'
 import { Kbd } from '@/components/ui/kbd'
 import { Skeleton } from '@/components/ui/skeleton'
-import { activityNavItem, navItems } from '@/components/shell/nav-items'
+import {
+  activityNavItem,
+  navItems,
+  progressNavItem,
+  reportsNavItem,
+} from '@/components/shell/nav-items'
 import { setSidebarState, useSidebarState } from '@/components/shell/sidebar-store'
 import { ShortcutsOverlay } from '@/components/shell/shortcuts-overlay'
 import { cn } from '@/lib/utils'
@@ -87,7 +92,11 @@ export function useCommandCenter() {
  * had a hint that did nothing. Give a nav item a `key` and both surfaces —
  * hint, handler, and the palette chips below — gain it together.
  */
-const GO_TARGETS = [...navItems, activityNavItem].flatMap((item) =>
+// Progress and Reports are listed too: the sidebar shows their letters (R, T)
+// to the seats that see the rows, so those letters must answer. For a seat
+// without worklog.view the row is hidden and the page redirects to /worklog,
+// so a stray jump costs nothing.
+const GO_TARGETS = [...navItems, activityNavItem, progressNavItem, reportsNavItem].flatMap((item) =>
   // activityNavItem is listed explicitly because it left the sidebar but kept
   // its jump: `g v` must keep working for anybody who already has the habit,
   // and dropping it here would have retired the shortcut silently.

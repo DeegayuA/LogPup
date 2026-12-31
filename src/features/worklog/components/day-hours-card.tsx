@@ -19,6 +19,7 @@ import {
   ENTRY_CATEGORIES,
   accountedFraction,
   formatHours,
+  needsProject,
   totalMinutes,
   type EntryCategory,
 } from '@/features/worklog/entries'
@@ -431,6 +432,19 @@ export function DayHoursCard({
   }
 
   function acceptDraft(entry: DraftedEntry, index: number) {
+    /* A DRAFT THAT NEEDS A PROJECT GOES TO THE FORM. Review, support and other
+       must name a project (entries.ts) and the model never picks one, so
+       saving it straight away could only fail. It opens in the add form
+       instead, filled in, with Adjust open on the project — one pick and Add. */
+    if (needsProject(entry.category)) {
+      setLine(`${formatHours(entry.minutes)}h ${entry.note ?? ''}`.trim())
+      setTouched(new Set(['category']))
+      setCategory(entry.category)
+      setShowAdjust(true)
+      dismissAt(index)
+      toast.info('Pick the project for that entry, then press Add')
+      return
+    }
     startTransition(async () => {
       try {
         const res = await createWorklogEntry({

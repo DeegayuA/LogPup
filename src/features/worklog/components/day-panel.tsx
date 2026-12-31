@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { DayHoursCard } from '@/features/worklog/components/day-hours-card'
+import { DayChangeRequestCard } from '@/features/worklog/components/day-change-request-card'
 import {
   meterOrigin,
   useAiMeter,
@@ -59,6 +60,8 @@ export function DayPanel({
   otherApps = [],
   tasks,
   canEdit,
+  locked = false,
+  pendingRequest = null,
   entriesAiEnabled,
 }: {
   day: string
@@ -80,6 +83,10 @@ export function DayPanel({
   /** Tasks a task entry may name — passed straight through to the hours card. */
   tasks: LoggableTask[]
   canEdit: boolean
+  /** Past 10:00 am the next day (worklog-lock.ts): read-only, change by request. */
+  locked?: boolean
+  /** The change request already waiting for this locked day, if any. */
+  pendingRequest?: { id: string; sentOn: string; reason: string } | null
   /**
    * Whether the NOTE drafter is switched on for this person.
    *
@@ -203,6 +210,16 @@ export function DayPanel({
           them. Somebody coming back to yesterday reads the answer without
           opening anything, which is what the collapsed summary was for — it
           just no longer has to summarise something hidden. */}
+      {locked ? (
+        <DayChangeRequestCard
+          key={day}
+          day={day}
+          entries={entries}
+          apps={pickerApps}
+          pending={pendingRequest}
+        />
+      ) : null}
+
       <dl className="grid grid-cols-3 gap-2">
         <div className="flex flex-col gap-0.5 rounded-lg border border-border/50 bg-muted/20 px-2.5 py-2">
           <dt className="font-mono text-2xs uppercase tracking-wider text-muted-foreground">

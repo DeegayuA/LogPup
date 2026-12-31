@@ -1,4 +1,5 @@
-import { CalendarOff } from 'lucide-react'
+import { CalendarOff, FileText } from 'lucide-react'
+import { effectiveGrant } from '@/features/auth/capabilities'
 import type { CommandDescriptor } from '@/features/search/registry/types'
 
 /**
@@ -28,5 +29,19 @@ export const commands: CommandDescriptor[] = [
     /* The page reads this param and opens the dialog on arrival, the same way
        /apps?new=1 and /meetings?new=1 do. */
     href: '/worklog?absence=1',
+  },
+  {
+    id: 'worklog.reports',
+    label: 'Work-log reports',
+    keywords: ['report', 'reports', 'weekly report', 'hours', 'timesheet', 'export', 'pdf', 'excel', 'missing logs'],
+    group: 'navigate',
+    icon: FileText,
+    href: '/reports',
+    /* The same question the page and the sidebar row ask. No stage caps
+       worklog.view, so the seat's grant is the answer (see the (app) layout). */
+    visible: (ctx) => {
+      const grant = effectiveGrant(ctx.user.role, undefined, 'worklog.view')
+      return grant === 'all' || grant === 'scoped'
+    },
   },
 ]

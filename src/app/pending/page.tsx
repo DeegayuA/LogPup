@@ -9,6 +9,7 @@ import { BrandMark } from '@/components/shell/brand-mark'
 import { OnboardingForm } from '@/features/onboarding/components/onboarding-form'
 import { getOwnPhone } from '@/features/auth/queries'
 import { orgForEmail } from '@/lib/org-from-domain'
+import { companyForLabel } from '@/features/worklog/companies'
 
 export const metadata = { title: 'Pending approval' }
 
@@ -76,7 +77,7 @@ export default async function PendingPage() {
   }
 
   // status === 'pending'
-  const derivedOrg = orgForEmail(email)
+  const derivedOrg = companyForLabel(orgForEmail(email))
   const phone = await getOwnPhone(session.user.id)
 
   return (

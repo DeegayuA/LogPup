@@ -101,3 +101,28 @@ describe('the editor delete path', () => {
     expect(can(editor, 'request.create', { ownerId: 'e1' })).toBe(true)
   })
 })
+
+describe('mayReview — a locked work-log day goes to admins only', () => {
+  const day = (requesterId: string) => ({
+    requesterId, appId: null, entityType: 'worklog_day', status: 'pending', ownerId: requesterId,
+  })
+
+  it('lets an admin or superadmin sign someone else’s day', () => {
+    expect(mayReview(actor('a1', 'admin'), day('u1'))).toBe(true)
+    expect(mayReview(actor('s1', 'superadmin'), day('u1'))).toBe(true)
+  })
+
+  it('never a manager, even one scoped to every project', () => {
+    expect(mayReview(actor('m1', 'manager', ['app-1', 'app-2']), day('u1'))).toBe(false)
+  })
+
+  it('not the person themselves — an admin cannot approve their own day', () => {
+    expect(mayReview(actor('a1', 'admin'), day('a1'))).toBe(false)
+  })
+
+  it('refuses members, editors and an intern admin', () => {
+    expect(mayReview(actor('x', 'member'), day('u1'))).toBe(false)
+    expect(mayReview(actor('x', 'editor'), day('u1'))).toBe(false)
+    expect(mayReview({ ...actor('x', 'admin'), employmentType: 'intern' } as Actor, day('u1'))).toBe(false)
+  })
+})
