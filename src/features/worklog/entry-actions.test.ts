@@ -196,7 +196,7 @@ function writeWhereSql(condition: unknown) {
 
 beforeEach(() => {
   // The clock sits on PAST_DAY itself, so that day is still OPEN — a day
-  // locks at 9:00 am Colombo two days later (worklog-lock.ts).
+  // locks at 10:00 am Colombo the next day (worklog-lock.ts).
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(`${PAST_DAY}T06:00:00Z`))
   rowsByTable = new Map()
@@ -241,19 +241,19 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('a locked day (past 9:00 am two days later) cannot be written directly', () => {
+describe('a locked day (past 10:00 am the next day) cannot be written directly', () => {
   const LOCKED = /^This day is locked/
 
   it('refuses a new entry, and writes nothing', async () => {
-    vi.setSystemTime(new Date('2024-01-17T03:30:00Z')) // 9:00 Colombo, two days later
+    vi.setSystemTime(new Date('2024-01-16T04:30:00Z')) // 10:00 Colombo, the next day
     const res = await createWorklogEntry({ day: PAST_DAY, minutes: 60, category: 'admin' })
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.error).toMatch(LOCKED)
     expect(insertCalls).toHaveLength(0)
   })
 
-  it('still takes a new entry at 8:59 two days later', async () => {
-    vi.setSystemTime(new Date('2024-01-17T03:29:00Z'))
+  it('still takes a new entry at 9:59 the next day', async () => {
+    vi.setSystemTime(new Date('2024-01-16T04:29:00Z'))
     const res = await createWorklogEntry({ day: PAST_DAY, minutes: 60, category: 'admin' })
     expect(res.ok).toBe(true)
   })

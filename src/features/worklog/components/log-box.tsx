@@ -436,6 +436,13 @@ export function LogBox({
       if (!res.ok) return { ok: false, error: res.error }
     }
 
+    /* LEAVE IS NEVER LOCKED. A day past its lock (worklog-lock.ts) can still
+       get leave filed — that is a request a manager decides, not a change to
+       the log. Only hours, score and note are locked, and Save already waits
+       while a locked day carries hours or a score, so all that can remain
+       here is a note: skipped, rather than failing the leave that just went in. */
+    if (isDayLocked(row.day, new Date())) return { ok: true, added, duplicates }
+
     /* HOURS BEFORE THE SCORE, now — the reverse of what this did originally.
        Writing the entries is what creates the day's record, because saving
        hours derives a score from them (auto-score.ts). A day the person left
@@ -545,7 +552,7 @@ export function LogBox({
     (count, row) => count + row.entries.filter((e) => needsProject(e.category) && !e.appId).length,
     0,
   )
-  /* Days past their 9:00 am lock (worklog-lock.ts). Their hours and score can
+  /* Days past their 10:00 am lock (worklog-lock.ts). Their hours and score can
      only change by a change request now, so Save waits rather than writing
      the open days and failing on these. Leave alone is still fine to file. */
   const lockedDays = outstanding.filter(
@@ -846,7 +853,7 @@ export function LogBox({
                 disabled={busy || outstanding.length === 0 || missingProject > 0 || lockedDays.length > 0}
                 title={
                   lockedDays.length > 0
-                    ? 'Those days are locked (9:00 am two days later). Remove their entries here, then open each day and use "Request a change".'
+                    ? 'Those days are locked (10:00 am the next day). Remove their entries here, then open each day and use "Request a change".'
                     : missingProject > 0
                     ? 'Pick a project for each highlighted entry — or change its kind to Admin or Learning'
                     : outstanding.length === 0 && blocked.length > 0

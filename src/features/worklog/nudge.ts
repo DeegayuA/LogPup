@@ -1,5 +1,5 @@
 import { MAX_BACKFILL_DAYS } from '@/features/worklog/missing-days'
-import { isDayLocked, lockTimeLabel } from '@/features/worklog/worklog-lock'
+import { LOCK_HOUR_LABEL, isDayLocked, lockMomentFor, lockTimeLabel } from '@/features/worklog/worklog-lock'
 
 /**
  * WHO GETS TOLD THEY ARE BEHIND, AND WHEN TO SAY NOTHING.
@@ -21,8 +21,10 @@ import { isDayLocked, lockTimeLabel } from '@/features/worklog/worklog-lock'
  *
  * HOW OFTEN. Once for EACH newly missed day, at the 9:00 am tick the morning
  * after — the team rule is "fill each day by the next day", and a day locks at
- * 9:00 am two days later (worklog-lock.ts), so that morning is the last
- * whole day to fill it without asking an admin. The message says when it locks.
+ * 10:00 am the next day (worklog-lock.ts), so the reminder is the one-hour
+ * warning: "your work log closes within an hour, please complete it". Vercel
+ * Hobby fires the cron somewhere inside its hour, so "within an hour" is the
+ * honest wording only while the lock really is close — see CLOSING_SOON_MS.
  *
  *   1. ONE MESSAGE PER MISSED DAY, NOT ONE PER NIGHT. The rung is armed on the
  *      NEWEST unlogged day, so a re-run over the same gap dedupes to silence
@@ -129,7 +131,22 @@ export function planWorklogNudges(
 
 /** The notification's title. */
 export function nudgeTitle(nudge: WorklogNudge, dayLabel: (iso: string) => string): string {
-  return nudge.owed === 1 ? `No work log for ${dayLabel(nudge.newestDay)}` : `${nudge.owed} days to log`
+  return nudge.owed === 1
+    ? `Work log for ${dayLabel(nudge.newestDay)} closes at ${LOCK_HOUR_LABEL}`
+    : `${nudge.owed} days to log`
+}
+
+/**
+ * Up to this long before the lock, the message says "within an hour". The cron
+ * slot is 9:00 Colombo but Hobby may fire it anywhere in that hour (8:30–9:29
+ * with the 03:30 UTC slot), so 90 minutes covers every real tick; a run later
+ * or earlier than that (a manual trigger) falls back to naming the lock time.
+ */
+const CLOSING_SOON_MS = 90 * 60 * 1000
+
+function closesSoon(day: string, now: Date): boolean {
+  const left = lockMomentFor(day).getTime() - now.getTime()
+  return left > 0 && left <= CLOSING_SOON_MS
 }
 
 /**
@@ -157,12 +174,10 @@ export function nudgeBody(
   if (!newestOpen) {
     return `${nudge.owed} ${nudge.owed === 1 ? 'day' : 'days'} without a log, and locked now — open each day and send a change request.`
   }
-  if (nudge.owed === 1) {
-    return `${dayLabel(nudge.newestDay)} has no work log yet. Please fill it in before it locks at ${lockTimeLabel(nudge.newestDay)}.`
-  }
-  return (
-    `${nudge.owed} days without a log, the latest is ${dayLabel(nudge.newestDay)}. ` +
-    `Fill in the open days before they lock (${dayLabel(nudge.newestDay)} locks at ${lockTimeLabel(nudge.newestDay)}) — you can write them all out in one go.` +
-    lockedNote
-  )
+  const day = dayLabel(nudge.newestDay)
+  const closing = closesSoon(nudge.newestDay, now)
+    ? `Your work log closes within an hour, at ${LOCK_HOUR_LABEL}. Please complete your work log for ${day}.`
+    : `Please complete your work log for ${day} before it locks at ${lockTimeLabel(nudge.newestDay)}.`
+  if (nudge.owed === 1) return closing
+  return `${closing} ${nudge.owed} days are without a log in all.${lockedNote}`
 }

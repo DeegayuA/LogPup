@@ -83,7 +83,7 @@ export function DayPanel({
   /** Tasks a task entry may name — passed straight through to the hours card. */
   tasks: LoggableTask[]
   canEdit: boolean
-  /** Past 9:00 am two days later (worklog-lock.ts): read-only, change by request. */
+  /** Past 10:00 am the next day (worklog-lock.ts): read-only, change by request. */
   locked?: boolean
   /** The change request already waiting for this locked day, if any. */
   pendingRequest?: { id: string; sentOn: string; reason: string } | null

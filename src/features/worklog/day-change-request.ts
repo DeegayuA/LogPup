@@ -10,7 +10,7 @@ import {
 /**
  * A change request for one LOCKED day of somebody's work log.
  *
- * After 9:00 am two days later a day is locked (worklog-lock.ts). To change it
+ * After 10:00 am the next day a day is locked (worklog-lock.ts). To change it
  * the person proposes the WHOLE day as it should be — every entry, added,
  * changed or removed — with a reason, and an admin approves or rejects it.
  * One request per day, not per entry, so an admin reads a day the way the

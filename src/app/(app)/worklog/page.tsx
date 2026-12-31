@@ -574,7 +574,7 @@ async function CalendarZone({
       monthCoverage.days.find((d) => d.day === selectedDay)?.fraction ?? null
     const scheduledMinutes =
       selectedFraction === null ? null : scheduledMinutesForFraction(selectedFraction)
-    // A day closes at 9:00 am two days later (worklog-lock.ts). After that it
+    // A day closes at 10:00 am the next day (worklog-lock.ts). After that it
     // is read-only here and the panel offers a change request instead; the
     // write actions refuse it on the server either way.
     const dayLocked = isDayLocked(selectedDay, new Date())

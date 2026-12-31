@@ -77,26 +77,37 @@ describe('the count it reports', () => {
 
 describe('the message', () => {
   const label = (iso: string) => `label(${iso})`
-  // 9:00 Colombo on 3 Sep: 2 Sep is still open (locks 9:00 on 4 Sep).
+  // 9:00 Colombo on 3 Sep: 2 Sep is still open (locks 10:00 on 3 Sep).
   const NOW = new Date('2026-09-03T03:30:00Z')
 
-  it('one missed day: names it and when it locks', () => {
+  it('one missed day: says it closes within the hour and names the day', () => {
     const nudge = planWorklogNudges([person(['2026-09-02'])])[0]
-    expect(nudgeTitle(nudge, label)).toBe('No work log for label(2026-09-02)')
-    const body = nudgeBody(nudge, label, NOW, ['2026-09-02'])
-    expect(body).toContain('label(2026-09-02) has no work log yet')
-    expect(body).toContain('locks at 9:00 am on Fri 4 Sep')
+    expect(nudgeTitle(nudge, label)).toBe('Work log for label(2026-09-02) closes at 10:00 am')
+    expect(nudgeBody(nudge, label, NOW, ['2026-09-02'])).toBe(
+      'Your work log closes within an hour, at 10:00 am. Please complete your work log for label(2026-09-02).',
+    )
   })
 
-  it('a backlog: leads with the open day and points locked days at a request', () => {
+  it('still says "within an hour" when the cron fires early in its hour (8:30)', () => {
+    const nudge = planWorklogNudges([person(['2026-09-02'])])[0]
+    expect(nudgeBody(nudge, label, new Date('2026-09-03T03:00:00Z'), ['2026-09-02'])).toContain('within an hour')
+  })
+
+  it('names the lock time instead when it is not close (a manual run the evening before)', () => {
+    const nudge = planWorklogNudges([person(['2026-09-02'])])[0]
+    const body = nudgeBody(nudge, label, new Date('2026-09-02T14:00:00Z'), ['2026-09-02'])
+    expect(body).not.toContain('within an hour')
+    expect(body).toContain('locks at 10:00 am on Thu 3 Sep')
+  })
+
+  it('a backlog: leads with the closing day and points locked days at a request', () => {
     const owed = ['2026-08-20', '2026-08-21', '2026-09-02']
     const nudge = planWorklogNudges([person(owed)])[0]
     const body = nudgeBody(nudge, label, NOW, owed)
     expect(nudgeTitle(nudge, label)).toBe('3 days to log')
-    expect(body).toContain('the latest is label(2026-09-02)')
+    expect(body).toContain('Please complete your work log for label(2026-09-02)')
     expect(body).toContain('2 older days are already locked')
     expect(body).toContain('change request')
-    expect(body).toContain('one go')
   })
 
   it('when everything is already locked, says so', () => {
