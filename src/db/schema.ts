@@ -782,8 +782,8 @@ export const meetingSeries = pgTable('meeting_series', {
   appId: uuid('app_id').references(() => apps.id, { onDelete: 'set null' }),
   agenda: text('agenda'),
   meetingUrl: text('meeting_url'),
-  freq: text('freq').$type<'daily' | 'weekly' | 'monthly'>().notNull(),
-  /** Every N days/weeks/months. */
+  freq: text('freq').$type<'daily' | 'weekly' | 'monthly' | 'yearly'>().notNull(),
+  /** Every N days/weeks/months/years. */
   interval: integer('interval').notNull().default(1),
   /** Weekly only. 0 = Sunday. Empty means "the anchor's own weekday". */
   byWeekday: integer('by_weekday').array().notNull().default([]),
@@ -946,11 +946,12 @@ export const meetings = pgTable('meetings', {
   // (derived, no columns).
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   deletedBy: uuid('deleted_by').references(() => users.id),
-  // RECURRENCE COLUMNS (series_id, occurrence_key) ARE HELD BACK until
-  // drizzle/0056_recurring_meetings.sql has been applied. Drizzle selects every
-  // declared column, so declaring them against a database that lacks them
-  // breaks EVERY meetings read for every session sharing this tree. Restore
-  // from the scratchpad patch the moment `npm run db:migrate` has run.
+  // A repeating meeting's occurrence: which series made it, and which local
+  // day of the rule it is. Null on every one-off meeting. Migration 0056.
+  // The unique (series_id, occurrence_key) index keeps a CANCELLED occurrence
+  // cancelled: the top-up sees its (trashed) row and never recreates it.
+  seriesId: uuid('series_id').references((): AnyPgColumn => meetingSeries.id, { onDelete: 'set null' }),
+  occurrenceKey: date('occurrence_key'),
 }, (t) => [
   index('meetings_starts_live_idx').on(t.startsAt).where(sql`${t.deletedAt} is null`),
 ])

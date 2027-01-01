@@ -59,6 +59,14 @@ export async function createCalendarEvent(opts: {
    * throwaway event that outlives a cancelled form).
    */
   withMeet?: boolean
+  /**
+   * A repeating meeting's rule, as RFC 5545 lines ("RRULE:…", "EXDATE;…").
+   * ONE event for the whole series, so each attendee gets one invite rather
+   * than one per occurrence. Google requires a named zone on a repeating
+   * event's start and end, hence `timeZone`.
+   */
+  recurrence?: string[]
+  timeZone?: string
 }): Promise<{ eventId: string; meetLink: string | null }> {
   const res = await client(opts.refreshToken).events.insert({
     calendarId: 'primary',
@@ -70,9 +78,10 @@ export async function createCalendarEvent(opts: {
     requestBody: {
       summary: opts.title,
       description: opts.agenda,
-      start: { dateTime: opts.startsAt.toISOString() },
-      end: { dateTime: opts.endsAt.toISOString() },
+      start: { dateTime: opts.startsAt.toISOString(), ...(opts.timeZone ? { timeZone: opts.timeZone } : {}) },
+      end: { dateTime: opts.endsAt.toISOString(), ...(opts.timeZone ? { timeZone: opts.timeZone } : {}) },
       attendees: opts.attendeeEmails.map(({ email, optional }) => ({ email, optional })),
+      ...(opts.recurrence?.length ? { recurrence: opts.recurrence } : {}),
       ...(opts.withMeet
         ? { conferenceData: buildConferenceDataRequest(crypto.randomUUID()) }
         : {}),
@@ -304,5 +313,41 @@ export async function deleteCalendarEvent(refreshToken: string, eventId: string)
     calendarId: 'primary',
     eventId,
     sendUpdates: 'all',
+  })
+}
+
+/**
+ * The id of ONE occurrence of a repeating Google event.
+ *
+ * Google names each instance `<series id>_<original start, UTC, basic format>`
+ * (e.g. abc123_20270104T040000Z). Storing that on each LogPup occurrence means
+ * the existing per-meeting calls — move (patch), cancel (delete) — act on that
+ * one day only, with no second code path for repeating meetings.
+ */
+export function instanceEventId(seriesEventId: string, originalStart: Date): string {
+  const basic = originalStart.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+  return `${seriesEventId}_${basic}`
+}
+
+/** The series event id an instance id belongs to, or null when it is not one. */
+export function seriesEventIdOf(eventId: string | null): string | null {
+  const match = eventId?.match(/^(.+)_\d{8}T\d{6}Z$/)
+  return match ? match[1] : null
+}
+
+/**
+ * Replace a repeating event's rule — used to END a series ("stop repeating")
+ * by giving it an UNTIL. Past instances stay on everyone's calendar.
+ */
+export async function setCalendarEventRecurrence(
+  refreshToken: string,
+  eventId: string,
+  recurrence: string[],
+): Promise<void> {
+  await client(refreshToken).events.patch({
+    calendarId: 'primary',
+    eventId,
+    sendUpdates: 'all',
+    requestBody: { recurrence },
   })
 }

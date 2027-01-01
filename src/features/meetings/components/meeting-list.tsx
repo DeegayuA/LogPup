@@ -18,6 +18,7 @@ import {
   MessageCircleQuestionIcon,
   MoreVerticalIcon,
   PencilIcon,
+  RepeatIcon,
   Trash2Icon,
   TriangleAlertIcon,
   UserCheckIcon,
@@ -758,6 +759,12 @@ function MeetingRow({
               >
                 <span id={headingId} className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate">{meeting.title}</span>
+                  {meeting.seriesId ? (
+                    <>
+                      <RepeatIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="sr-only">Repeating meeting</span>
+                    </>
+                  ) : null}
                   {meeting.visibility === 'attendees' ? (
                     <>
                       <LockIcon

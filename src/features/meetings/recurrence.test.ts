@@ -4,6 +4,8 @@ import {
   expand,
   occurrenceInstant,
   rruleFor,
+  describeRule,
+  untilForCount,
   type RecurrenceRule,
 } from './recurrence'
 
@@ -276,5 +278,79 @@ describe('rruleFor', () => {
 
   it('writes a daily rule', () => {
     expect(rruleFor(weekly({ freq: 'daily', byWeekday: [] }))).toBe('FREQ=DAILY')
+  })
+})
+
+describe('daily with a weekday filter ("Day", weekends off)', () => {
+  const weekdaysOnly = weekly({ freq: 'daily', byWeekday: [1, 2, 3, 4, 5], anchorDate: '2027-01-01' }) // a Friday
+
+  it('skips Saturday and Sunday', () => {
+    expect(expand(weekdaysOnly, '2027-01-01', '2027-01-06')).toEqual([
+      '2027-01-01', '2027-01-04', '2027-01-05', '2027-01-06',
+    ])
+  })
+
+  it('writes BYDAY into the RRULE', () => {
+    expect(rruleFor(weekdaysOnly)).toBe('FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR')
+  })
+
+  it('an empty filter is every day, as before', () => {
+    expect(rruleFor(weekly({ freq: 'daily', byWeekday: [] }))).toBe('FREQ=DAILY')
+  })
+})
+
+describe('yearly', () => {
+  const yearly = (over: Partial<RecurrenceRule> = {}) =>
+    weekly({ freq: 'yearly', byWeekday: [], anchorDate: '2027-01-01', ...over })
+
+  it('fires on the anchor date every year', () => {
+    expect(expand(yearly(), '2027-01-01', '2030-12-31')).toEqual([
+      '2027-01-01', '2028-01-01', '2029-01-01', '2030-01-01',
+    ])
+  })
+
+  it('every 2 years, phased from the anchor', () => {
+    expect(expand(yearly({ interval: 2 }), '2028-01-01', '2032-12-31')).toEqual(['2029-01-01', '2031-01-01'])
+  })
+
+  it('skips 29 February in common years', () => {
+    expect(expand(yearly({ anchorDate: '2028-02-29' }), '2028-01-01', '2033-12-31')).toEqual(['2028-02-29', '2032-02-29'])
+  })
+
+  it('has an RRULE with month and day', () => {
+    expect(rruleFor(yearly())).toBe('FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1')
+  })
+})
+
+describe('untilForCount ("after N times")', () => {
+  it('is the date of the Nth meeting', () => {
+    expect(untilForCount(weekly(), 3)).toBe('2026-08-17')
+  })
+
+  it('does not count skipped days (holidays)', () => {
+    expect(untilForCount(weekly(), 3, (d) => d === '2026-08-10')).toBe('2026-08-24')
+  })
+
+  it('is null for a nonsense count', () => {
+    expect(untilForCount(weekly(), 0)).toBeNull()
+  })
+})
+
+describe('describeRule', () => {
+  it('reads like a sentence', () => {
+    expect(describeRule(weekly({ byWeekday: [1, 3, 5], startMinutes: 9 * 60 + 30 }))).toBe(
+      'Every week on Mon, Wed and Fri at 9:30 am',
+    )
+    expect(describeRule(weekly({ freq: 'daily', byWeekday: [1, 2, 3, 4, 5] }))).toBe('Every Mon–Fri at 10:00 am')
+    expect(describeRule(weekly({ interval: 2, byWeekday: [5], startMinutes: 15 * 60 }))).toBe('Every 2 weeks on Fri at 3:00 pm')
+    expect(describeRule(weekly({ freq: 'monthly', monthlyMode: 'day-of-month', anchorDate: '2027-01-01' }))).toBe(
+      'Every month on the 1st at 10:00 am',
+    )
+    expect(describeRule(weekly({ freq: 'monthly', monthlyMode: 'nth-weekday', anchorDate: '2027-01-12' }))).toBe(
+      'Every month on the 2nd Tue at 10:00 am',
+    )
+    expect(describeRule(weekly({ freq: 'yearly', anchorDate: '2027-01-01', untilDate: '2031-01-01' }))).toBe(
+      'Every year on 1 Jan at 10:00 am, until 1 Jan 2031',
+    )
   })
 })

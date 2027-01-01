@@ -20,6 +20,7 @@ import { isAdminRole, type UserRole } from '@/features/auth/capabilities'
 import { getWeeklyLoadTable } from '@/features/meeting-load/queries'
 import { getSuggestionsForOrganizer } from '@/features/meeting-load/admin-queries'
 import { YourSeriesCard } from '@/features/meeting-load/components/your-series-card'
+import { ensureSeriesHorizons } from '@/features/meetings/series-store'
 
 export const metadata = { title: 'Meetings & Intelligence' }
 
@@ -44,6 +45,11 @@ export default async function MeetingsPage(props: {
       // meetings exist), so no query can start before we know who is asking.
       const session = await getSession()
       const viewerId = session?.user?.id ?? ''
+      // Repeating meetings are made ahead (horizonDaysFor); this tops them up before
+      // the list is read. Cheap when nothing is due, and never breaks the page.
+      if (viewerId) {
+        await ensureSeriesHorizons().catch((error) => console.error('[series] top-up failed', error))
+      }
       const [search, windowed, apps, users, managed] = await Promise.all([
         props.searchParams,
         // The windowed read: every not-yet-ended meeting plus one page of

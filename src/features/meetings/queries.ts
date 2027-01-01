@@ -48,6 +48,8 @@ export type MeetingSummary = {
   /** Scrum ceremony and its sprint (Module B); null on ordinary meetings. */
   ceremony: 'planning' | 'standup' | 'refinement' | 'review' | 'retro' | null
   sprintId: string | null
+  /** The repeating series this meeting belongs to; null on a one-off. */
+  seriesId: string | null
   attendees: MeetingAttendee[]
 }
 
@@ -68,6 +70,7 @@ const meetingColumns = {
   createdBy: liveMeetings.createdBy,
   ceremony: liveMeetings.ceremony,
   sprintId: liveMeetings.sprintId,
+  seriesId: liveMeetings.seriesId,
 }
 
 /**

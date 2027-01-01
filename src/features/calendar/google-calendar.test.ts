@@ -21,6 +21,8 @@ import {
   sentenceFor,
   updateCalendarEvent,
   type CalendarErrorKey,
+  instanceEventId,
+  seriesEventIdOf,
 } from './google-calendar'
 
 describe('buildConferenceDataRequest', () => {
@@ -309,5 +311,17 @@ describe('updateCalendarEvent', () => {
     const body = google.patch.mock.calls[0][0].requestBody
     expect(body.summary).toBe('Sprint 14 check-in')
     expect(body.description).toBe('Migration journal')
+  })
+})
+
+describe('repeating event instances', () => {
+  it('names one occurrence the way Google does', () => {
+    expect(instanceEventId('abc123', new Date('2027-01-04T04:00:00.000Z'))).toBe('abc123_20270104T040000Z')
+  })
+
+  it('reads the series id back, and nothing from a plain event id', () => {
+    expect(seriesEventIdOf('abc123_20270104T040000Z')).toBe('abc123')
+    expect(seriesEventIdOf('abc123')).toBeNull()
+    expect(seriesEventIdOf(null)).toBeNull()
   })
 })

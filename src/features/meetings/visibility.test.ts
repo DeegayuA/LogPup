@@ -44,6 +44,7 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
   'meetings/followup-move-actions.ts': 'by-id write path behind canManageMeeting',
   'meetings/rsvp-actions.ts': 'an RSVP is by definition the attendee’s own row',
   'meetings/share-actions.ts': 'by-id reads behind the meeting gates',
+  'meetings/series-actions.ts': 'by-id reads of one series behind meeting.manage (change/stop) ; the repeat line itself is scoped with meetingVisibleTo',
   'meetings/text-replace-actions.ts': 'by-id write path behind the meeting gates',
   'meetings/planner-actions.ts': 'reads busy WINDOWS (times, not titles) to propose slots — knowing a colleague is busy is not knowing why',
   'meetings/load-actions.ts': 'organizer-scoped: acts on series the caller organises',

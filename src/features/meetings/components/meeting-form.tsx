@@ -42,6 +42,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { CeremonyFields } from '@/features/meetings/components/ceremony-fields'
 import type { Ceremony } from '@/features/sprints/scrum'
 import { createMeeting, teamForApp, updateMeeting } from '@/features/meetings/actions'
+import { createRepeatingMeeting } from '@/features/meetings/series-actions'
+import { RepeatPicker } from '@/features/meetings/components/repeat-picker'
+import type { RepeatInput } from '@/features/meetings/series-rule'
 import {
   addEveryone,
   applyQuickAddAttendees,
@@ -327,6 +330,8 @@ export function MeetingForm({
   // request about the save, not a field of the meeting — and it must survive
   // the parser writing into form.meetingUrl without being clobbered.
   const [withMeet, setWithMeet] = useState(false)
+  // null = a one-off meeting. Only offered when creating (see RepeatPicker).
+  const [repeat, setRepeat] = useState<RepeatInput | null>(null)
   // Set AFTER the form dialog closes on a successful create: the share sheet
   // is its own dialog, keyed on the new meeting's id.
   const [shareMeetingId, setShareMeetingId] = useState<string | null>(null)
@@ -591,6 +596,34 @@ export function MeetingForm({
           // Only meaningful with a blank link — the server enforces the same.
           withMeet: withMeet && !form.meetingUrl ? true : undefined,
         }
+        if (!editing && repeat) {
+          // A repeating meeting: one series, one Google invite, and real
+          // meetings made ahead (see horizonDaysFor). Ceremony and sprint stay with one-offs —
+          // a sprint ends, a repeat does not.
+          const made = await createRepeatingMeeting({
+            appIds: fields.appIds,
+            title: fields.title,
+            startsAt: fields.startsAt,
+            endsAt: fields.endsAt,
+            agenda: fields.agenda,
+            meetingUrl: fields.meetingUrl,
+            attendeeIds: fields.attendeeIds,
+            visibility: fields.visibility,
+            withMeet: fields.withMeet,
+            repeat,
+          })
+          if (!made.ok) {
+            toast.error(made.error)
+            return
+          }
+          if (made.data.calendarWarning) toast.warning(made.data.calendarWarning, { duration: 12_000 })
+          else toast.success(`Repeating meeting created — ${made.data.summary}`)
+          handleOpenChange(false)
+          setRepeat(null)
+          // Same as a one-off: the share sheet for the first meeting.
+          if (made.data.meetingId) setShareMeetingId(made.data.meetingId)
+          return
+        }
         const res = editing
           ? await updateMeeting({ meetingId: editing.id, ...fields })
           : await createMeeting(fields)
@@ -779,6 +812,9 @@ export function MeetingForm({
             <p id="meeting-end-error" role="alert" className="-mt-2 text-xs text-destructive">
               End must be after the start time.
             </p>
+          ) : null}
+          {!editing ? (
+            <RepeatPicker value={repeat} onChange={setRepeat} start={form.start} end={form.end} />
           ) : null}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="meeting-agenda">Agenda</Label>

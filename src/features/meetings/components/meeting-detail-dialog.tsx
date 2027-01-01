@@ -27,6 +27,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { cn } from '@/lib/utils'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -49,6 +50,8 @@ import { AddToCalendarMenu } from '@/features/meetings/components/add-to-calenda
 import { MeetingForm } from '@/features/meetings/components/meeting-form'
 import { MeetingProjectSelect } from '@/features/meetings/components/meeting-project-select'
 import { MetaChip } from '@/features/meetings/components/meeting-chips'
+import { RepeatSection, useSeriesInfo } from '@/features/meetings/components/repeat-section'
+import { stopRepeating } from '@/features/meetings/series-actions'
 import {
   durationLabel,
   meetingTiming,
@@ -184,6 +187,8 @@ export function MeetingDetailDialog({
               onOpenInList={onOpenInList}
               onOpenNotes={onOpenNotes}
               onEdit={setEditing}
+              // A cancelled meeting leaves nothing to edit: close the form too.
+              onRemoved={() => setEditing(null)}
             />
           ) : null}
         </DialogContent>
@@ -231,6 +236,7 @@ function MeetingDetailBody({
   onOpenInList,
   onOpenNotes,
   onEdit,
+  onRemoved,
 }: {
   meeting: MeetingSummary
   canManage: boolean
@@ -242,6 +248,8 @@ function MeetingDetailBody({
   onOpenNotes?: (meetingId: string) => void
   /** Hands the meeting up so the edit form can outlive this popup's close. */
   onEdit: (meeting: MeetingSummary) => void
+  /** After a cancel or delete, so the parent closes an edit form for it. */
+  onRemoved: () => void
 }) {
   const fieldId = useId()
   const [isPending, startTransition] = useTransition()
@@ -262,6 +270,19 @@ function MeetingDetailBody({
   }
 
   const timing = meetingTiming(meeting.startsAt, meeting.endsAt, new Date())
+  // Not started yet = it can be CANCELLED (attendees get a cancellation);
+  // once it has started or happened, removing it is a DELETE of the record.
+  const upcoming = timing.state !== 'past' && timing.state !== 'live'
+  const series = useSeriesInfo(meeting.id, meeting.startsAt)
+  // "This and all later repeats" — the series' own gate, and only from a
+  // meeting that has not started (the earlier ones stay as they happened).
+  const canCancelLater = Boolean(series.info?.canChange && !series.hasStarted && upcoming)
+  const [cancelScope, setCancelScope] = useState<'one' | 'later'>('one')
+  // Controlled so a successful cancel closes this box AND the panel together;
+  // on an error it stays open with the message.
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  // Someone who may stop the series but not remove one meeting gets "later" only.
+  const scope = canDelete ? cancelScope : 'later'
   const rsvp = tallyRsvps(meeting.attendees)
   const endBeforeStart = end.getTime() <= start.getTime()
   const moved =
@@ -352,12 +373,29 @@ function MeetingDetailBody({
   function handleDelete() {
     startTransition(async () => {
       try {
+        if (series.info && scope === 'later') {
+          const res = await stopRepeating(meeting.id)
+          if (!res.ok) {
+            toast.error(res.error)
+            return
+          }
+          toast.success(
+            res.data.calendarWarning ??
+              `Cancelled this and all later repeats — ${res.data.removed} meeting${res.data.removed === 1 ? '' : 's'} moved to Trash`,
+          )
+          setConfirmOpen(false)
+          onRemoved()
+          onOpenChange(false)
+          return
+        }
         const res = await deleteMeeting(meeting.id)
         if (!res.ok) {
           toast.error(res.error)
           return
         }
-        toast.success('Meeting deleted')
+        toast.success(upcoming ? (series.info ? 'Cancelled this day only — the other repeats stay' : 'Meeting cancelled') : 'Meeting deleted')
+        setConfirmOpen(false)
+        onRemoved()
         onOpenChange(false)
       } catch {
         toast.error('Something went wrong — try again')
@@ -457,6 +495,14 @@ function MeetingDetailBody({
           <AddToCalendarMenu meeting={meeting} canManage={canManage} size="xs" />
         </div>
       </DialogHeader>
+
+      <RepeatSection
+        meetingId={meeting.id}
+        startsAt={meeting.startsAt}
+        endsAt={meeting.endsAt}
+        series={series}
+        onChanged={() => onOpenChange(false)}
+      />
 
       <Section icon={ClipboardListIcon} title="Agenda">
         {meeting.agenda ? (
@@ -629,22 +675,64 @@ function MeetingDetailBody({
       <DialogFooter className="sm:justify-between">
         {/* Editing moved to the header's top-right corner — the footer keeps
             only the destructive exit (left) and the plain one (right). */}
-        {canDelete ? (
-          <AlertDialog>
+        {canDelete || canCancelLater ? (
+          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
             <AlertDialogTrigger render={<Button type="button" variant="destructive" size="sm" />}>
-              <Trash2Icon /> Delete
+              <Trash2Icon /> {upcoming ? 'Cancel meeting' : 'Delete'}
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Delete meeting?</AlertDialogTitle>
+                <AlertDialogTitle>{upcoming ? 'Cancel meeting?' : 'Delete meeting?'}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Moves &ldquo;{meeting.title}&rdquo; to Trash — admins can view and restore it.
+                  {upcoming
+                    ? 'Attendees get a cancellation from Google. It goes to Trash — admins can restore it.'
+                    : <>Moves &ldquo;{meeting.title}&rdquo; to Trash — admins can view and restore it.</>}
                 </AlertDialogDescription>
               </AlertDialogHeader>
+              {series.info && upcoming ? (
+                <div role="radiogroup" aria-label="Which meetings" className="flex flex-col gap-2">
+                  {(
+                    [
+                      { value: 'one', label: 'Only this day', hint: 'The other repeats stay.', allowed: canDelete },
+                      {
+                        value: 'later',
+                        label: 'This and all later repeats',
+                        hint: 'Earlier meetings stay as they happened.',
+                        allowed: canCancelLater,
+                      },
+                    ] as const
+                  ).map((option) => (
+                    <label
+                      key={option.value}
+                      className={cn(
+                        'flex cursor-pointer items-start gap-2 rounded-md border p-2 text-sm',
+                        scope === option.value ? 'border-primary bg-primary/5' : 'border-border',
+                        !option.allowed && 'cursor-not-allowed opacity-50',
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="cancel-scope"
+                        value={option.value}
+                        checked={scope === option.value}
+                        disabled={!option.allowed}
+                        onChange={() => setCancelScope(option.value)}
+                        className="mt-0.5 accent-primary"
+                      />
+                      <span className="flex flex-col">
+                        <span className="font-medium">{option.label}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {option.allowed ? option.hint : 'Only admins and managers can do this.'}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              ) : null}
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogCancel>{upcoming ? 'Keep meeting' : 'Keep it'}</AlertDialogCancel>
                 <AlertDialogAction variant="destructive" disabled={isPending} onClick={handleDelete}>
-                  {isPending ? 'Deleting…' : 'Delete'}
+                  {isPending ? (upcoming ? 'Cancelling…' : 'Deleting…') : upcoming ? 'Cancel meeting' : 'Delete'}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

@@ -160,6 +160,15 @@ const ALLOWLIST: readonly string[] = [
   // every deleted row before it leaves the module; counts (unread, replies)
   // still read liveMessages. Every other chat file reads through liveMessages.
   'src/features/chat/queries.ts',
+
+  // why: a repeating meeting's CANCELLED occurrence is a trashed meetings row,
+  // and it must still count as "already made" or the next top-up would bring
+  // it back (the unique series_id + occurrence_key index is the other half).
+  // series-store.ts reads raw meetings only for occurrence keys, the latest
+  // occurrence's template and the Google event id; series-actions.ts only for
+  // the Google event id when the future occurrences have just been trashed.
+  'src/features/meetings/series-store.ts',
+  'src/features/meetings/series-actions.ts',
 ]
 const allowlistSet = new Set(ALLOWLIST)
 
