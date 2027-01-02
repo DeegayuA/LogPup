@@ -65,6 +65,7 @@ import {
 import { AiEngineCard } from '@/features/dashboard/components/ai-engine-card'
 import { getAiPrefs } from '@/features/gemini/prefs'
 import { formatUsd } from '@/features/gemini/pricing'
+import { getEstimatedPrices } from '@/features/gemini/price-feed'
 import { aggregateAiUsage, listPoolKeyHealth } from '@/features/gemini/queries'
 import { assessRecordingReadiness } from '@/features/gemini/readiness'
 import { summarizeUsage, totalsFor } from '@/features/gemini/usage-summary'
@@ -1204,16 +1205,19 @@ const AI_STAT_GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-2 md:grid-cols-4'
 export async function AiZone({ actor }: ZoneProps) {
   const now = new Date()
   const since = new Date(now.getTime() - AI_WINDOW_MS)
-  const [prefs, aggRows, poolKeys] = await Promise.all([
+  const [prefs, aggRows, poolKeys, estimates] = await Promise.all([
     getAiPrefs(actor.id),
     aggregateAiUsage(actor.id, since),
     listPoolKeyHealth(actor.id),
+    // Free public price lists, fetched at most once a day (price-feed.ts);
+    // never throws, and only prices models pricing.ts has no checked row for.
+    getEstimatedPrices(),
   ])
 
   const summaries = summarizeUsage(aggRows, now)
   const totals = totalsFor(summaries)
   const readiness = assessRecordingReadiness(poolKeys, now)
-  const rows = sortAiEngineRows(buildAiEngineRows({ prefs, summaries, at: now }))
+  const rows = sortAiEngineRows(buildAiEngineRows({ prefs, summaries, at: now, estimates }))
   const engineTotals = aiEngineTotals(rows)
 
   return (

@@ -5,6 +5,7 @@
 // pref guard, and adoption reporting pick them up with no further wiring.
 
 import { estimateCostUsd } from '@/features/gemini/pricing'
+import type { EstimatedPrices } from '@/features/gemini/estimated-prices'
 
 export type AiCallSlug =
   | 'meeting.segment'
@@ -354,22 +355,26 @@ export function estimatePerUseCostUsd(
   estimate: AiFeatureEstimate,
   chosenModel: string | null,
   at: Date,
+  /** Estimated rates for models pricing.ts has no checked row for (price-feed.ts). */
+  estimates?: EstimatedPrices,
 ): number | null {
   const { tokens, chosenModelApplies } = estimate
-  if (chosenModel === null) return estimateCostUsd({ ...tokens, at })
-  if (!chosenModelApplies) return estimateCostUsd({ ...tokens, model: chosenModel, at })
+  if (chosenModel === null) return estimateCostUsd({ ...tokens, at, estimates })
+  if (!chosenModelApplies) return estimateCostUsd({ ...tokens, model: chosenModel, at, estimates })
 
   const remainder = estimateCostUsd({
     model: tokens.model,
     inputTokens: tokens.inputTokens - chosenModelApplies.inputTokens,
     outputTokens: tokens.outputTokens - chosenModelApplies.outputTokens,
     at,
+    estimates,
   })
   const chosen = estimateCostUsd({
     model: chosenModel,
     inputTokens: chosenModelApplies.inputTokens,
     outputTokens: chosenModelApplies.outputTokens,
     at,
+    estimates,
   })
   if (remainder === null || chosen === null) return null
   return remainder + chosen

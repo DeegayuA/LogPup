@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getTableName, type Table } from 'drizzle-orm'
 import { userAiPrefs } from '@/db/schema'
 
 // setAiFeatureModel is the server-side guard on the model picker: the
@@ -86,7 +87,10 @@ describe('setAiFeatureModel', () => {
 
     const res = await setAiFeatureModel('worklog-draft', 'gemini-9.9-ultra')
     expect(res.ok).toBe(true)
-    expect(upsertSpy).toHaveBeenCalledTimes(1)
+    // Only the preference write. Discovery also records what Google listed
+    // into ai_models (model-discovery.ts), which is not this action's write.
+    const prefWrites = upsertSpy.mock.calls.filter(([table]) => getTableName(table as Table) === 'user_ai_prefs')
+    expect(prefWrites).toHaveLength(1)
 
     Object.assign(dbMock, { select: () => ({ from: () => ({ where: async () => [] }) }) })
   })

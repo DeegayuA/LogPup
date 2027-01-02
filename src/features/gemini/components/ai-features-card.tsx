@@ -18,6 +18,7 @@ import {
 import { AiFeatureToggle } from '@/features/gemini/components/ai-feature-toggle'
 import { AiFeaturesCardShell } from '@/features/gemini/components/ai-features-card-shell'
 import { getModelCatalog } from '@/features/gemini/model-discovery'
+import { getEstimatedPrices } from '@/features/gemini/price-feed'
 import {
   AiModelSelect,
   type ModelSuggestion,
@@ -103,7 +104,7 @@ function suggestModelFor(
 export async function AiFeaturesCard({ userId }: { userId: string }) {
   const now = new Date()
   const since = new Date(now.getTime() - WINDOW_MS)
-  const [prefs, aggRows, keys, catalog] = await Promise.all([
+  const [prefs, aggRows, keys, catalog, estimates] = await Promise.all([
     getAiPrefs(userId),
     aggregateAiUsage(userId, since),
     listGeminiKeys(userId),
@@ -113,6 +114,10 @@ export async function AiFeaturesCard({ userId }: { userId: string }) {
     // Falls back to the static list on its own when it cannot reach Google, so
     // there is no failure branch to handle at this call site.
     getModelCatalog(userId),
+    // Estimated rates for models pricing.ts has not checked yet — free public
+    // lists, fetched at most once a day and shared (price-feed.ts). Never
+    // throws; an empty map just leaves those models at "price unknown".
+    getEstimatedPrices(),
   ])
   const summaries = summarizeUsage(aggRows, now)
   const totals = totalsFor(summaries)
@@ -234,7 +239,7 @@ export async function AiFeaturesCard({ userId }: { userId: string }) {
             // The price is knowable; the model is not; quoting the first while
             // the second is missing is the lie worth preventing.
             const routed = isFeatureRouted(f.id)
-            const perUse = routed ? estimatePerUseCostUsd(estimate, chosenModel, now) : null
+            const perUse = routed ? estimatePerUseCostUsd(estimate, chosenModel, now, estimates) : null
             const isEstimatedFeature = f.id === ESTIMATED_USAGE_FEATURE_ID
             // Gated on `routed` as well as usage: a feature that HAD calls and
             // then lost its chain entry would otherwise be offered a cheaper
@@ -299,6 +304,7 @@ export async function AiFeaturesCard({ userId }: { userId: string }) {
                   label={f.label}
                   kind={f.kind}
                   choices={catalog[f.kind]}
+                  estimates={estimates}
                   model={chosenModel}
                   // `&& routed`: a select SOLICITS action in a way a static
                   // badge does not. An unrouted row that says "cannot run" and

@@ -568,6 +568,13 @@
       "when": 1793059680000,
       "tag": "0084_chat_files_anywhere",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1793059800000,
+      "tag": "0086_ai_models",
+      "breakpoints": true
     }
   ]
 }

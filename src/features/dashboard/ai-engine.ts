@@ -19,6 +19,7 @@ import {
 import { resolveChain } from '@/features/gemini/model-choice'
 import type { AiPrefValue } from '@/features/gemini/prefs'
 import { priceForModel, type ModelPrice } from '@/features/gemini/pricing'
+import type { EstimatedPrices } from '@/features/gemini/estimated-prices'
 import type { FeatureUsageSummary } from '@/features/gemini/usage-summary'
 
 /**
@@ -113,8 +114,10 @@ export function buildAiEngineRows(args: {
   prefs: Record<AiFeatureId, AiPrefValue>
   summaries: FeatureUsageSummary[]
   at: Date
+  /** Estimated rates for models pricing.ts has no checked row for (price-feed.ts). */
+  estimates?: EstimatedPrices
 }): AiEngineRow[] {
-  const { prefs, summaries, at } = args
+  const { prefs, summaries, at, estimates } = args
   const used = new Map(summaries.map((s) => [s.featureId, s]))
 
   return AI_FEATURES.map((feature) => {
@@ -145,14 +148,14 @@ export function buildAiEngineRows(args: {
       // straight at the one thing they could change that would NOT help.
       pinned: model !== null && pref.model !== null && pref.model !== defaultLeadFor(feature.id),
       fallbacks: Math.max(0, chain.length - 1),
-      price: model ? priceForModel(model, at) : null,
+      price: model ? priceForModel(model, at, estimates) : null,
       // Null when unrouted, NOT the registry estimate. estimatePerUseCostUsd
       // prices the static token shape on `estimate.tokens.model`, which is
       // independent of the chain — so an unroutable feature would otherwise
       // quote a confident "≈$0.0028 per draft" for work that cannot run at
       // all. That is precisely the made-up-figure-in-a-mono-column this card
       // exists to avoid.
-      perUseUsd: model ? estimatePerUseCostUsd(feature.estimate, pref.model, at) : null,
+      perUseUsd: model ? estimatePerUseCostUsd(feature.estimate, pref.model, at, estimates) : null,
       perUseLabel: feature.estimate.label,
       calls: stats?.calls ?? 0,
       failedCalls: stats?.failedCalls ?? 0,
@@ -255,7 +258,8 @@ export function formatTokenCount(tokens: number): string {
  */
 export function formatRate(price: ModelPrice | null): string | null {
   if (!price) return null
-  return `$${trimRate(price.inputPer1M)} in / $${trimRate(price.outputPer1M)} out · 1M`
+  const rate = `$${trimRate(price.inputPer1M)} in / $${trimRate(price.outputPer1M)} out · 1M`
+  return price.estimated ? `${rate} · est.` : rate
 }
 
 function trimRate(value: number): string {

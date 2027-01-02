@@ -18,15 +18,18 @@ import {
   type ModelChoice,
 } from '@/features/gemini/ai-features'
 import { priceForModel } from '@/features/gemini/pricing'
+import type { EstimatedPrices } from '@/features/gemini/estimated-prices'
 
 const DEFAULT_VALUE = '__default__'
 
-/** priceForModel's own contract, restated for a dropdown row: a real rate or
- *  "price unknown" — never a zero, never a guess derived from a sibling. */
-function priceLabel(id: string): string {
-  const price = priceForModel(id, new Date())
+/** priceForModel's own contract, restated for a dropdown row: a checked rate,
+ *  an estimated one from the public price lists (marked "est."), or "price
+ *  unknown" — never a zero, never a guess derived from a sibling. */
+function priceLabel(id: string, estimates: EstimatedPrices | undefined): string {
+  const price = priceForModel(id, new Date(), estimates)
   if (!price) return 'price unknown'
-  return `$${price.inputPer1M.toFixed(2)}/1M in / $${price.outputPer1M.toFixed(2)}/1M out`
+  const rate = `$${price.inputPer1M.toFixed(2)}/1M in / $${price.outputPer1M.toFixed(2)}/1M out`
+  return price.estimated ? `${rate} · est.` : rate
 }
 
 /** A cheaper-than-current model the server computed from this user's own
@@ -54,6 +57,7 @@ export function AiModelSelect({
   hasPaidKey,
   suggestion = null,
   choices,
+  estimates,
 }: {
   feature: AiFeatureId
   label: string
@@ -71,6 +75,12 @@ export function AiModelSelect({
    * rather than an empty one.
    */
   choices?: readonly ModelChoice[]
+  /**
+   * Estimated rates for models pricing.ts has no checked row for, fetched on
+   * the server (price-feed.ts) and passed down like `choices`. Optional: no
+   * estimates -> unpriced models say "price unknown", as before.
+   */
+  estimates?: EstimatedPrices
 }) {
   const [isPending, startTransition] = useTransition()
   const [value, setValue] = useState(model ?? DEFAULT_VALUE)
@@ -155,7 +165,7 @@ export function AiModelSelect({
                   )}
                 </div>
                 <div className="flex items-center justify-between font-mono text-2xs text-muted-foreground">
-                  <span className="text-foreground/80">{priceLabel(c.id)}</span>
+                  <span className="text-foreground/80">{priceLabel(c.id, estimates)}</span>
                 </div>
               </div>
             </SelectItem>

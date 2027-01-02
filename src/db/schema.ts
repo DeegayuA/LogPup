@@ -1160,6 +1160,39 @@ export const geminiKeys = pgTable('gemini_keys', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
+// One row per Gemini model: what Google lists (label/kind/stability,
+// last_seen_at from model discovery) and what it costs per 1M tokens.
+// Prices are refreshed at most daily from free public lists by
+// features/gemini/price-feed.ts; 'manual' prices are never overwritten.
+// Migration 0086. Public data only — nothing about any user is stored here.
+export const aiModels = pgTable('ai_models', {
+  model: text('model').primaryKey(),
+  label: text('label'),
+  kind: text('kind'),
+  stability: text('stability'),
+  inputPer1M: numeric('input_per_1m', { precision: 12, scale: 4, mode: 'number' }),
+  outputPer1M: numeric('output_per_1m', { precision: 12, scale: 4, mode: 'number' }),
+  // 'litellm' | 'openrouter' | 'manual' (CHECK in the migration).
+  priceSource: text('price_source'),
+  priceChangedAt: timestamp('price_changed_at', { withTimezone: true }),
+  priceCheckedAt: timestamp('price_checked_at', { withTimezone: true }),
+  firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+// One row per price list ('litellm', 'openrouter'): the ETag that makes the
+// daily refresh download nothing when nothing changed, and a short lock so two
+// server instances never refresh at once. Migration 0086.
+export const aiPriceSources = pgTable('ai_price_sources', {
+  source: text('source').primaryKey(),
+  etag: text('etag'),
+  checkedAt: timestamp('checked_at', { withTimezone: true }),
+  changedAt: timestamp('changed_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }),
+})
+
 // One row per top-level Gemini call (not per internal retry): who spent
 // quota, on whose key, for which feature, and the token counts Gemini
 // reported. Usage accounting only — no prompt or response text is ever

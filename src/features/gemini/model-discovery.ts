@@ -9,6 +9,7 @@ import {
 } from '@/features/gemini/ai-features'
 import { buildModelCatalog, type RawGeminiModel } from '@/features/gemini/model-catalog'
 import { orderKeysForRotation } from '@/features/gemini/rotation'
+import { recordSeenModels, type SeenModel } from '@/features/gemini/price-store'
 import { decryptSecret } from '@/lib/crypto'
 
 /**
@@ -85,6 +86,7 @@ let inFlight: Promise<ModelCatalog | null> | null = null
 export function resetModelCatalogCache(): void {
   cache = null
   inFlight = null
+  lastRecordedAt = null
 }
 
 /**
@@ -112,7 +114,33 @@ export async function getModelCatalog(
     return FALLBACK_MODEL_CHOICES
   }
   cache = { at: now, catalog: discovered }
+  recordCatalogDaily(discovered, now)
   return discovered
+}
+
+/**
+ * Save what Google listed into ai_models (label/kind/stability/last seen), at
+ * most once a day per server — the catalog refetches every 15 minutes, and
+ * "last seen" only needs a day's precision. Fire-and-forget: a failed write
+ * (table not migrated here, DB hiccup) must never cost anybody their picker.
+ */
+let lastRecordedAt: number | null = null
+const RECORD_EVERY_MS = 24 * 60 * 60 * 1000
+
+function recordCatalogDaily(catalog: ModelCatalog, now: number): void {
+  if (lastRecordedAt !== null && now - lastRecordedAt < RECORD_EVERY_MS) return
+  lastRecordedAt = now
+  const seen = new Map<string, SeenModel>()
+  for (const [kind, choices] of Object.entries(catalog)) {
+    for (const choice of choices) {
+      if (!seen.has(choice.id)) {
+        seen.set(choice.id, { model: choice.id, label: choice.label, kind, stability: choice.stability })
+      }
+    }
+  }
+  void recordSeenModels([...seen.values()]).catch(() => {
+    lastRecordedAt = null
+  })
 }
 
 /**

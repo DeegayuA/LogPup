@@ -5,7 +5,19 @@
 // Free-tier keys are charged $0 regardless; every figure derived from this
 // table is shown with a ≈ prefix. Unknown model → null, never a guess.
 
-export type ModelPrice = { inputPer1M: number; outputPer1M: number }
+import type { EstimatedPrices } from '@/features/gemini/estimated-prices'
+
+export type ModelPrice = {
+  inputPer1M: number
+  outputPer1M: number
+  /**
+   * True when the rate came from the free public price lists
+   * (estimated-prices.ts), not from PRICE_TABLE below. Shown as "est." so a
+   * figure nobody has checked against Google is never mistaken for one that
+   * was.
+   */
+  estimated?: true
+}
 
 type PriceRow = ModelPrice & {
   // Promo window: this row applies strictly before `until`; the row that
@@ -63,15 +75,38 @@ const PRICE_TABLE: Record<string, PriceRow[]> = {
  * on, so unpriced was not the real problem with offering them.
  */
 
-export function priceForModel(model: string, at: Date): ModelPrice | null {
-  const rows = PRICE_TABLE[model]
-  if (!rows) return null
-  for (const row of rows) {
-    if (!row.until || at < new Date(row.until)) {
-      return { inputPer1M: row.inputPer1M, outputPer1M: row.outputPer1M }
-    }
+/**
+ * Order, first match wins:
+ *  1. a 'manual' price stored in ai_models — a person set it, and it is newer
+ *     than anything written in this file;
+ *  2. PRICE_TABLE below — checked by hand against Google's page;
+ *  3. a price from the free public lists stored in ai_models (price-feed.ts),
+ *     marked `estimated` so every surface can say so.
+ * A community figure can therefore never override a checked one.
+ *
+ * `estimates` is optional: a caller that has none keeps the old contract
+ * exactly (unknown -> null).
+ */
+export function priceForModel(
+  model: string,
+  at: Date,
+  estimates?: EstimatedPrices,
+): ModelPrice | null {
+  const stored = estimates?.[model]
+  if (stored?.source === 'manual') {
+    return { inputPer1M: stored.inputPer1M, outputPer1M: stored.outputPer1M }
   }
-  return null
+  const rows = PRICE_TABLE[model]
+  if (rows) {
+    for (const row of rows) {
+      if (!row.until || at < new Date(row.until)) {
+        return { inputPer1M: row.inputPer1M, outputPer1M: row.outputPer1M }
+      }
+    }
+    return null
+  }
+  if (!stored) return null
+  return { inputPer1M: stored.inputPer1M, outputPer1M: stored.outputPer1M, estimated: true }
 }
 
 export function estimateCostUsd(args: {
@@ -79,8 +114,9 @@ export function estimateCostUsd(args: {
   inputTokens: number
   outputTokens: number
   at: Date
+  estimates?: EstimatedPrices
 }): number | null {
-  const price = priceForModel(args.model, args.at)
+  const price = priceForModel(args.model, args.at, args.estimates)
   if (!price) return null
   return (
     (args.inputTokens / 1_000_000) * price.inputPer1M +
