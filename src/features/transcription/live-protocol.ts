@@ -5,7 +5,9 @@
 // a browser, or a Gemini key.
 
 /** Built-in model, used when no override is configured. */
-export const FALLBACK_LIVE_MODEL = 'gemini-3.1-flash-live-preview'
+// gemini-live-1 (Jan 2027): Google marks 3.1 Flash Live preview as legacy and
+// names Live 1 ("Production") its replacement, at the same price.
+export const FALLBACK_LIVE_MODEL = 'gemini-live-1'
 
 /**
  * Live model in use. Overridable via NEXT_PUBLIC_GEMINI_LIVE_MODEL because Live
@@ -20,13 +22,12 @@ export const DEFAULT_LIVE_MODEL =
   process.env.NEXT_PUBLIC_GEMINI_LIVE_MODEL || FALLBACK_LIVE_MODEL
 
 /**
- * Second-choice Live model: the 2.5-family native-audio Live preview. Older
- * generation, but it has been available to free-tier keys longer than the
- * 3.1 preview and supports the same transcription-only setup — the "API key
- * failed, use another system" rung between the primary Live model and the
- * Web Speech fallback.
+ * Second-choice Live model: the "API key failed, use another system" rung
+ * between the primary Live model and the Web Speech fallback. Gemini 4 Live,
+ * stable and at the same price; the 2.5 native-audio preview this used to be
+ * shuts down on 31 Mar 2027.
  */
-export const SECONDARY_LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-12-2025'
+export const SECONDARY_LIVE_MODEL = 'gemini-4-live'
 
 /**
  * Live model chain, best first, deduped in case NEXT_PUBLIC_GEMINI_LIVE_MODEL

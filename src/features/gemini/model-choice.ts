@@ -22,14 +22,15 @@ import {
  * - meeting-assistant -> ASSISTANT_MODELS   (assistant-actions.ts)
  * - live-captions     -> LIVE_MODEL_FALLBACK_ORDER (live-token.ts default)
  * - read-aloud        -> TTS_MODEL_FALLBACK_ORDER  (speech/actions.ts)
- * - dictation         -> ANALYSIS_MODELS    (speech/actions.ts calls
- *                         callGeminiWithAudio with no `models` override, so
- *                         it falls through to GEMINI_MODEL_FALLBACK_ORDER —
- *                         the same array ANALYSIS_MODELS names, and the
- *                         right fit: dictation IS per-segment audio
- *                         transcription, just one clip instead of a meeting)
- * - worklog-draft     -> ANALYSIS_MODELS    (draft-actions.ts: callGemini
- *                         with no `models` override, same default chain)
+ * - dictation         -> QUICK_MODELS       (speech/actions.ts. Flash-Lite
+ *                         first since Jan 2027: one short clip written out
+ *                         word for word, about 3.5x cheaper than Flash, and
+ *                         audio costs the same as text on it. Helium follows
+ *                         if Flash-Lite fails. Test real Sinhala + English
+ *                         notes after any change here)
+ * - worklog-draft     -> QUICK_MODELS       (draft-actions.ts. A short daily
+ *                         note from the person's own activity is simple
+ *                         writing; Flash-Lite first, Helium behind it)
  * - worklog-entries-draft -> ANALYSIS_MODELS (registry chain: 'Analysis' —
  *                         entry-ai-actions.ts draftWorklogEntries, one pass
  *                         over a day's meetings, activity and open tasks;
@@ -68,8 +69,8 @@ const DEFAULT_CHAIN: Record<AiFeatureId, readonly string[]> = {
   'meeting-assistant': ASSISTANT_MODELS,
   'live-captions': LIVE_MODEL_FALLBACK_ORDER,
   'read-aloud': TTS_MODEL_FALLBACK_ORDER,
-  dictation: ANALYSIS_MODELS,
-  'worklog-draft': ANALYSIS_MODELS,
+  dictation: QUICK_MODELS,
+  'worklog-draft': QUICK_MODELS,
   'worklog-entries-draft': ANALYSIS_MODELS,
   'worklog-entries-check': QUICK_MODELS,
   'worklog-catch-up': ANALYSIS_MODELS,

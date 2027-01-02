@@ -34,16 +34,16 @@ export const ANALYSIS_MODELS: readonly string[] = GEMINI_MODEL_FALLBACK_ORDER
  * segment, reading the captured screens, and writing minutes somebody will
  * act on.
  *
- * It gets the Pro model where the rest of the pipeline gets Flash, because
- * this is the only call whose output a person actually reads — and it runs
- * ONCE per meeting against N per-segment transcription calls, so the
- * expensive tier costs a rounding error of a free key's request budget.
- * Flash follows as the fallback: a slower write-up beats none, and Pro is a
- * preview model that can disappear on short notice.
+ * Helium first since Jan 2027: on the public Arena leaderboard it writes about
+ * as well as 3.1 Pro (1,496 vs 1,487) and is far ahead on multi-step work
+ * (1,284 vs 990), costs ~35% less per meeting, and is stable where Pro is
+ * still a preview. Pro stays as the second rung — if real meetings show it
+ * writing better minutes, swapping these two entries is the whole change.
  */
 export const SYNTHESIS_MODELS: readonly string[] = [
+  DEFAULT_GEMINI_MODEL,
   'gemini-3.1-pro-preview',
-  ...GEMINI_MODEL_FALLBACK_ORDER,
+  ...GEMINI_MODEL_FALLBACK_ORDER.slice(1),
 ]
 
 /**
@@ -67,14 +67,18 @@ export const QUICK_MODELS: readonly string[] = [
 export const ASSISTANT_MODELS: readonly string[] = GEMINI_MODEL_FALLBACK_ORDER
 
 /**
- * Text-to-speech ("AI talks back"). Both models answer generateContent with
- * responseModalities:['AUDIO'] and emit 24kHz mono 16-bit PCM. The 3.1 TTS
- * preview is the current best voice; the 2.5 preview is the fallback for
- * keys/projects where the newer preview is not yet (or no longer) available.
+ * Text-to-speech ("AI talks back"), answered by generateContent with
+ * responseModalities:['AUDIO'] as 24kHz mono 16-bit PCM.
+ *
+ * Both earlier models (3.1 Flash TTS preview, 2.5 Flash TTS preview) shut down
+ * on 30 Jan 2027; Google names the 3.8 pair as their replacement. Flash-Lite
+ * TTS first: the cheapest voice that is not retiring ($1 in / $12 audio out
+ * per 1M) and it lists Sinhala. 3.8 Flash TTS, the richer voice at 1.5x the
+ * audio price, is the fallback.
  */
 export const TTS_MODEL_FALLBACK_ORDER: readonly string[] = [
-  'gemini-3.1-flash-tts-preview',
-  'gemini-2.5-flash-preview-tts',
+  'gemini-3.8-flash-lite-tts',
+  'gemini-3.8-flash-tts',
 ]
 
 /**

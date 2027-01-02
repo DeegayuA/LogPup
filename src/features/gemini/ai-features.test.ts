@@ -84,8 +84,10 @@ describe('estimatePerUseCostUsd', () => {
   it('reprices meeting-intel by less than a naive whole-shape reprice', () => {
     const estimate = estimateFor('meeting-intel')
     const base = estimatePerUseCostUsd(estimate, null, AT)
-    const split = estimatePerUseCostUsd(estimate, 'gemini-2.5-pro', AT)
-    const naive = estimateCostUsd({ ...estimate.tokens, model: 'gemini-2.5-pro', at: AT })
+    // 3.1 Pro is dearer than the Helium default on BOTH input and output, so
+    // the naive whole-shape reprice is strictly larger than the split one.
+    const split = estimatePerUseCostUsd(estimate, 'gemini-3.1-pro-preview', AT)
+    const naive = estimateCostUsd({ ...estimate.tokens, model: 'gemini-3.1-pro-preview', at: AT })
     expect(base).not.toBeNull()
     expect(split).not.toBeNull()
     expect(naive).not.toBeNull()
@@ -105,9 +107,9 @@ describe('estimatePerUseCostUsd', () => {
   })
 
   it('returns null rather than a partial sum when the chosen model has no price', () => {
-    // gemini-3.1-flash-lite is deliberately unpriced (pricing.ts) — half of a
+    // gemini-3-flash-preview has no PRICE_TABLE row (pricing.ts) — half of a
     // blended figure would read as a real, cheap number.
-    expect(estimatePerUseCostUsd(estimateFor('meeting-intel'), 'gemini-3.1-flash-lite', AT)).toBeNull()
+    expect(estimatePerUseCostUsd(estimateFor('meeting-intel'), 'gemini-3-flash-preview', AT)).toBeNull()
   })
 
   it('never lets a sub-shape exceed the shape it is carved out of', () => {
@@ -166,7 +168,6 @@ describe('FALLBACK_MODEL_CHOICES', () => {
   // figure). Adding a new model to the catalog without pricing it OR
   // whitelisting it here is a failing test, not a silent gap.
   const DELIBERATELY_UNPRICED = new Set([
-    'gemini-3.1-flash-lite',
     'gemini-2.5-pro-preview-tts',
     'gemini-3.5-live-translate-preview',
   ])

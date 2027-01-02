@@ -97,7 +97,7 @@ export const AI_FEATURES = [
       // at the flash rate. If that ruling ever changes, this sub-shape moves
       // with it — otherwise the Settings row quotes a figure its own footnote
       // ("segments aren't repriced") flatly contradicts.
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 120_000, outputTokens: 12_000 },
+      tokens: { model: 'gemini-helium', inputTokens: 120_000, outputTokens: 12_000 },
       chosenModelApplies: { inputTokens: 12_000, outputTokens: 4_000 },
     },
   },
@@ -110,7 +110,7 @@ export const AI_FEATURES = [
     slugs: ['meeting.assistant'],
     estimate: {
       label: 'per question',
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 20_000, outputTokens: 150 },
+      tokens: { model: 'gemini-helium', inputTokens: 20_000, outputTokens: 150 },
     },
   },
   {
@@ -124,7 +124,7 @@ export const AI_FEATURES = [
       label: 'per meeting hour',
       // 25 audio tokens/sec (session-budget.ts) — the same estimate the
       // ledger logs for live sessions; there is no measured figure.
-      tokens: { model: 'gemini-3.1-flash-live-preview', inputTokens: 90_000, outputTokens: 4_000 },
+      tokens: { model: 'gemini-live-1', inputTokens: 90_000, outputTokens: 4_000 },
     },
   },
   {
@@ -136,7 +136,7 @@ export const AI_FEATURES = [
     slugs: ['speech.tts'],
     estimate: {
       label: 'per read-aloud',
-      tokens: { model: 'gemini-3.1-flash-tts-preview', inputTokens: 1_000, outputTokens: 4_000 },
+      tokens: { model: 'gemini-3.8-flash-lite-tts', inputTokens: 1_000, outputTokens: 4_000 },
     },
   },
   {
@@ -148,7 +148,7 @@ export const AI_FEATURES = [
     slugs: ['speech.dictation'],
     estimate: {
       label: 'per dictation',
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 1_500, outputTokens: 100 },
+      tokens: { model: 'gemini-3.5-flash-lite', inputTokens: 1_500, outputTokens: 100 },
     },
   },
   {
@@ -160,7 +160,7 @@ export const AI_FEATURES = [
     slugs: ['worklog.draft'],
     estimate: {
       label: 'per draft',
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 2_000, outputTokens: 200 },
+      tokens: { model: 'gemini-3.5-flash-lite', inputTokens: 2_000, outputTokens: 200 },
     },
   },
   {
@@ -183,7 +183,7 @@ export const AI_FEATURES = [
       //
       // No chosenModelApplies: one call, so the choice reprices the whole
       // shape, which is correct.
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 4_000, outputTokens: 500 },
+      tokens: { model: 'gemini-helium', inputTokens: 4_000, outputTokens: 500 },
     },
   },
   {
@@ -227,7 +227,7 @@ export const AI_FEATURES = [
       //
       // No chosenModelApplies: one call, so a model choice reprices the whole
       // shape, which is correct.
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 5_000, outputTokens: 1_200 },
+      tokens: { model: 'gemini-helium', inputTokens: 5_000, outputTokens: 1_200 },
     },
   },
   {
@@ -239,7 +239,7 @@ export const AI_FEATURES = [
     slugs: ['sprint.draft'],
     estimate: {
       label: 'per draft',
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 3_000, outputTokens: 150 },
+      tokens: { model: 'gemini-helium', inputTokens: 3_000, outputTokens: 150 },
     },
   },
   {
@@ -270,7 +270,7 @@ export const AI_FEATURES = [
       //
       // No chosenModelApplies — one call, so the choice reprices the whole
       // shape, which is correct.
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 8_000, outputTokens: 150 },
+      tokens: { model: 'gemini-helium', inputTokens: 8_000, outputTokens: 150 },
     },
   },
   {
@@ -285,7 +285,7 @@ export const AI_FEATURES = [
       // Same capped pack as the question above; the output is larger because a
       // briefing is a headline, a short paragraph and up to three priorities
       // rather than one spoken sentence.
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 8_000, outputTokens: 400 },
+      tokens: { model: 'gemini-helium', inputTokens: 8_000, outputTokens: 400 },
     },
   },
   {
@@ -300,7 +300,7 @@ export const AI_FEATURES = [
       // The prompt is the same compact fact sheet the stat strip renders —
       // counts and names, never raw rows — so input stays small; the output
       // is two to three sentences.
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 1_500, outputTokens: 150 },
+      tokens: { model: 'gemini-helium', inputTokens: 1_500, outputTokens: 150 },
     },
   },
   {
@@ -318,7 +318,7 @@ export const AI_FEATURES = [
       // sees the log, only the question — which is what keeps a feature over
       // the record of who did what cheap and, more importantly, incapable of
       // leaking it into a prompt.
-      tokens: { model: 'gemini-3.6-flash', inputTokens: 700, outputTokens: 80 },
+      tokens: { model: 'gemini-3.5-flash-lite', inputTokens: 700, outputTokens: 80 },
     },
   },
 ] as const satisfies readonly AiFeatureShape[]
@@ -437,6 +437,8 @@ export type ModelChoice = {
  */
 export const FALLBACK_MODEL_CHOICES: Record<FeatureKind, readonly ModelChoice[]> = {
   text: [
+    { id: 'gemini-helium', label: 'Gemini Helium', stability: 'stable', freeTier: true },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', stability: 'stable', freeTier: true },
     { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', stability: 'stable', freeTier: true },
     { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', stability: 'stable', freeTier: true },
     { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', stability: 'stable', freeTier: true },
@@ -446,12 +448,16 @@ export const FALLBACK_MODEL_CHOICES: Record<FeatureKind, readonly ModelChoice[]>
     { id: 'gemini-flash-latest', label: 'Gemini Flash (latest)', stability: 'alias', freeTier: true },
   ],
   tts: [
+    { id: 'gemini-3.8-flash-lite-tts', label: 'Gemini 3.8 Flash-Lite TTS', stability: 'stable', freeTier: true },
+    { id: 'gemini-3.8-flash-tts', label: 'Gemini 3.8 Flash TTS', stability: 'stable', freeTier: true },
     { id: 'gemini-3.1-flash-tts-preview', label: 'Gemini 3.1 Flash TTS', stability: 'preview', freeTier: true },
     { id: 'gemini-2.5-flash-preview-tts', label: 'Gemini 2.5 Flash TTS', stability: 'preview', freeTier: true },
     // Paid tier only. A free key gets 401/403 forever with no explanation.
     { id: 'gemini-2.5-pro-preview-tts', label: 'Gemini 2.5 Pro TTS', stability: 'preview', freeTier: false },
   ],
   live: [
+    { id: 'gemini-live-1', label: 'Gemini Live 1', stability: 'stable', freeTier: true },
+    { id: 'gemini-4-live', label: 'Gemini 4 Live', stability: 'stable', freeTier: true },
     { id: 'gemini-3.1-flash-live-preview', label: 'Gemini 3.1 Flash Live', stability: 'preview', freeTier: true },
     {
       id: 'gemini-2.5-flash-native-audio-preview-12-2025',

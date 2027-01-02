@@ -67,10 +67,12 @@ describe('buildAiEngineRows', () => {
   it('names the model each feature would actually call first', () => {
     const rows = buildAiEngineRows({ prefs: prefsWith(), summaries: [], at: AT })
     const byId = new Map(rows.map((r) => [r.featureId, r]))
-    // Meeting intel leads on the Pro synthesis model; app metadata on Lite.
-    expect(byId.get('meeting-intel')?.model).toBe('gemini-3.1-pro-preview')
+    // Meeting intel leads on Helium (Pro behind it); app metadata on Lite;
+    // read aloud on the 3.8 Flash-Lite voice (the 3.1/2.5 TTS previews shut
+    // down 30 Jan 2027).
+    expect(byId.get('meeting-intel')?.model).toBe('gemini-helium')
     expect(byId.get('app-metadata')?.model).toBe('gemini-3.5-flash-lite')
-    expect(byId.get('read-aloud')?.model).toBe('gemini-3.1-flash-tts-preview')
+    expect(byId.get('read-aloud')?.model).toBe('gemini-3.8-flash-lite-tts')
     // Every ROUTED row must have something behind it — a chain of one has no
     // fallback. Scoped to routed rows on purpose: AI_FEATURES is edited by
     // several sessions, and a feature registered ahead of its DEFAULT_CHAIN
@@ -128,7 +130,8 @@ describe('buildAiEngineRows', () => {
 
   it('reports an unpublished price as null rather than free', () => {
     const rows = buildAiEngineRows({
-      prefs: prefsWith({ dictation: { enabled: true, model: 'gemini-3.1-flash-lite' } }),
+      // gemini-3-flash-preview has no PRICE_TABLE row (pricing.ts).
+      prefs: prefsWith({ dictation: { enabled: true, model: 'gemini-3-flash-preview' } }),
       summaries: [],
       at: AT,
     })
@@ -192,7 +195,9 @@ describe('aiEngineTotals', () => {
     expect(totals.featuresUsed).toBe(1)
     expect(totals.featuresOff).toBe(1)
     expect(totals.modelsInUse).toBeGreaterThan(1)
-    expect(totals.previewFeatures).toBeGreaterThan(0)
+    // Since Jan 2027 every default chain leads on a stable model (Helium,
+    // 3.5 Flash-Lite, Live 1, 3.8 TTS), so no feature runs on a preview.
+    expect(totals.previewFeatures).toBe(0)
   })
 })
 

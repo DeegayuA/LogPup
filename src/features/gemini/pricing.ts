@@ -40,16 +40,34 @@ const PRICE_TABLE: Record<string, PriceRow[]> = {
     { inputPer1M: 0.75, outputPer1M: 3.75, until: '2027-01-01' },
     { inputPer1M: 1.5, outputPer1M: 7.5 },
   ],
+  // Same price as 3.6 Flash (Google pricing page, Jan 2027).
+  'gemini-helium': [{ inputPer1M: 1.5, outputPer1M: 7.5 }],
+  'gemini-3.8-flash': [
+    { inputPer1M: 0.75, outputPer1M: 3.75, until: '2027-01-01' },
+    { inputPer1M: 1.5, outputPer1M: 7.5 },
+  ],
   'gemini-3.5-flash': [{ inputPer1M: 1.5, outputPer1M: 9.0 }],
   'gemini-3.5-flash-lite': [{ inputPer1M: 0.3, outputPer1M: 2.5 }],
-  'gemini-3.1-pro-preview': [{ inputPer1M: 1.25, outputPer1M: 10.0 }],
+  'gemini-3.1-flash-lite': [{ inputPer1M: 0.25, outputPer1M: 1.5 }],
+  // Prompts up to 200k tokens (over 200k: $4 / $18).
+  'gemini-3.1-pro-preview': [{ inputPer1M: 2.0, outputPer1M: 12.0 }],
   'gemini-2.5-flash': [{ inputPer1M: 0.3, outputPer1M: 2.5 }],
   'gemini-2.5-flash-lite': [{ inputPer1M: 0.1, outputPer1M: 0.4 }],
   'gemini-2.5-pro': [{ inputPer1M: 1.25, outputPer1M: 10.0 }],
   // TTS: text in, audio out.
+  'gemini-3.8-flash-lite-tts': [
+    { inputPer1M: 0.5, outputPer1M: 6.0, until: '2027-01-01' },
+    { inputPer1M: 1.0, outputPer1M: 12.0 },
+  ],
+  'gemini-3.8-flash-tts': [
+    { inputPer1M: 0.5, outputPer1M: 9.0, until: '2027-01-01' },
+    { inputPer1M: 1.0, outputPer1M: 18.0 },
+  ],
   'gemini-3.1-flash-tts-preview': [{ inputPer1M: 1.0, outputPer1M: 20.0 }],
-  'gemini-2.5-flash-preview-tts': [{ inputPer1M: 1.0, outputPer1M: 20.0 }],
+  'gemini-2.5-flash-preview-tts': [{ inputPer1M: 0.5, outputPer1M: 10.0 }],
   // Live API audio (browser-direct; tokens are ESTIMATED, see live-token.ts).
+  'gemini-live-1': [{ inputPer1M: 3.0, outputPer1M: 12.0 }],
+  'gemini-4-live': [{ inputPer1M: 3.0, outputPer1M: 12.0 }],
   'gemini-3.1-flash-live-preview': [{ inputPer1M: 3.0, outputPer1M: 12.0 }],
   'gemini-2.5-flash-native-audio-preview-12-2025': [{ inputPer1M: 3.0, outputPer1M: 12.0 }],
 }
@@ -59,7 +77,6 @@ const PRICE_TABLE: Record<string, PriceRow[]> = {
  * (ai-features.ts) offers them as selectable models: no published figure
  * covers BOTH input and output for these ids, so priceForModel legitimately
  * returns null and the UI shows "price unknown" rather than a guess.
- *   - gemini-3.1-flash-lite — no published rate found for either direction.
  *   - gemini-2.5-pro-preview-tts — paid-tier only; no published rate found.
  *   - gemini-3.5-live-translate-preview — only audio-input is published
  *     ($3.50/1M, per docs/superpowers/specs/2026-08-11-gemini-live-streaming

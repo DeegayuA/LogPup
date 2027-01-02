@@ -12,7 +12,13 @@ import type { AiCallSlug } from '@/features/gemini/ai-features'
 
 // Pinned to an explicit version rather than a moving "-latest" alias so model
 // behaviour (and the prompts tuned against it) stays stable until deliberately bumped.
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash'
+// Helium (Jan 2027): same price as 3.6 Flash ($1.50 / $7.50 per 1M) but Google's
+// own scores put it well above every Flash model, and Google names it the model
+// for new projects.
+export const DEFAULT_GEMINI_MODEL = 'gemini-helium'
+// Second rung: the model every prompt was tuned on until Jan 2027, so a key or
+// project that cannot reach Helium still gets the known-good behaviour.
+export const SECOND_GEMINI_MODEL = 'gemini-3.6-flash'
 // Fallback covers two cases: the primary being persistently overloaded (503
 // after exhausting retries), and the pinned version being retired or unavailable
 // on a given key's project — the moving alias always resolves to a live flash
@@ -20,6 +26,7 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash'
 export const FALLBACK_GEMINI_MODEL = 'gemini-flash-latest'
 export const GEMINI_MODEL_FALLBACK_ORDER: readonly string[] = [
   DEFAULT_GEMINI_MODEL,
+  SECOND_GEMINI_MODEL,
   FALLBACK_GEMINI_MODEL,
 ]
 
