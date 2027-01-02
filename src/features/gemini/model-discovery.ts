@@ -10,6 +10,8 @@ import {
 import { buildModelCatalog, type RawGeminiModel } from '@/features/gemini/model-catalog'
 import { orderKeysForRotation } from '@/features/gemini/rotation'
 import { recordSeenModels, type SeenModel } from '@/features/gemini/price-store'
+import { isUsableFor, todayIso } from '@/features/gemini/model-status'
+import { getModelStatuses } from '@/features/gemini/price-feed'
 import { decryptSecret } from '@/lib/crypto'
 
 /**
@@ -156,8 +158,13 @@ export async function isSelectableModel(
   kind: FeatureKind,
   model: string,
 ): Promise<boolean> {
-  const catalog = await getModelCatalog(userId)
-  return catalog[kind].some((choice) => choice.id === model)
+  const [catalog, statuses] = await Promise.all([getModelCatalog(userId), getModelStatuses()])
+  // Google listing it is not enough: a retired or wrong-type model is not
+  // offered in the picker, so it must not be accepted here either.
+  return (
+    catalog[kind].some((choice) => choice.id === model) &&
+    isUsableFor(statuses, model, kind, todayIso())
+  )
 }
 
 /**

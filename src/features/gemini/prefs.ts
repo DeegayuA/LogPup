@@ -2,6 +2,8 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/db'
 import { userAiPrefs } from '@/db/schema'
 import { AI_FEATURES, type AiFeatureId } from '@/features/gemini/ai-features'
+import { isUsableFor, todayIso, type ModelStatuses } from '@/features/gemini/model-status'
+import { getModelStatuses } from '@/features/gemini/price-feed'
 
 /** One feature's resolved prefs: whether it may run, and which model (if
  *  any) the user chose for it. `model: null` means "use the feature's
@@ -30,16 +32,41 @@ export function resolvePrefs(
   return prefs
 }
 
+/**
+ * A chosen model that is no longer usable (retired, gone from Google's list,
+ * or the wrong type — model-status.ts) reads as "no choice", so the feature
+ * runs on its default chain instead of failing. The stored row is left alone:
+ * nothing is written, and if the model ever comes back the choice does too.
+ */
+export function dropUnusableModels(
+  prefs: Record<AiFeatureId, AiPrefValue>,
+  statuses: ModelStatuses,
+  today: string,
+): Record<AiFeatureId, AiPrefValue> {
+  const out = { ...prefs }
+  for (const feature of AI_FEATURES) {
+    const pref = out[feature.id]
+    if (pref?.model && !isUsableFor(statuses, pref.model, feature.kind, today)) {
+      out[feature.id] = { ...pref, model: null }
+    }
+  }
+  return out
+}
+
 export async function getAiPrefs(userId: string): Promise<Record<AiFeatureId, AiPrefValue>> {
-  const rows = await db
-    .select({
-      feature: userAiPrefs.feature,
-      enabled: userAiPrefs.enabled,
-      model: userAiPrefs.model,
-    })
-    .from(userAiPrefs)
-    .where(eq(userAiPrefs.userId, userId))
-  return resolvePrefs(rows)
+  const [rows, statuses] = await Promise.all([
+    db
+      .select({
+        feature: userAiPrefs.feature,
+        enabled: userAiPrefs.enabled,
+        model: userAiPrefs.model,
+      })
+      .from(userAiPrefs)
+      .where(eq(userAiPrefs.userId, userId)),
+    // Never throws: an unreadable ai_models answers {} (everything usable).
+    getModelStatuses(),
+  ])
+  return dropUnusableModels(resolvePrefs(rows), statuses, todayIso())
 }
 
 export async function isAiFeatureEnabled(userId: string, id: AiFeatureId): Promise<boolean> {

@@ -18,7 +18,8 @@ import {
 import { AiFeatureToggle } from '@/features/gemini/components/ai-feature-toggle'
 import { AiFeaturesCardShell } from '@/features/gemini/components/ai-features-card-shell'
 import { getModelCatalog } from '@/features/gemini/model-discovery'
-import { getEstimatedPrices } from '@/features/gemini/price-feed'
+import { getEstimatedPrices, getModelStatuses } from '@/features/gemini/price-feed'
+import { todayIso, usableChoices } from '@/features/gemini/model-status'
 import {
   AiModelSelect,
   type ModelSuggestion,
@@ -104,7 +105,7 @@ function suggestModelFor(
 export async function AiFeaturesCard({ userId }: { userId: string }) {
   const now = new Date()
   const since = new Date(now.getTime() - WINDOW_MS)
-  const [prefs, aggRows, keys, catalog, estimates] = await Promise.all([
+  const [prefs, aggRows, keys, discovered, estimates, statuses] = await Promise.all([
     getAiPrefs(userId),
     aggregateAiUsage(userId, since),
     listGeminiKeys(userId),
@@ -118,7 +119,18 @@ export async function AiFeaturesCard({ userId }: { userId: string }) {
     // lists, fetched at most once a day and shared (price-feed.ts). Never
     // throws; an empty map just leaves those models at "price unknown".
     getEstimatedPrices(),
+    // Availability (retired / gone / wrong type), from the same table and
+    // the same cached read as the prices.
+    getModelStatuses(),
   ])
+  // Only usable models are offered. A user whose choice became unusable
+  // already reads as "Default" (getAiPrefs), so the picker shows Default.
+  const today = todayIso(now)
+  const catalog = {
+    text: usableChoices(discovered.text, statuses, 'text', today),
+    tts: usableChoices(discovered.tts, statuses, 'tts', today),
+    live: usableChoices(discovered.live, statuses, 'live', today),
+  }
   const summaries = summarizeUsage(aggRows, now)
   const totals = totalsFor(summaries)
   const bySummary = new Map(summaries.map((s) => [s.featureId, s]))

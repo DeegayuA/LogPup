@@ -99,3 +99,44 @@ export function parseOpenRouterPrices(json: unknown): Record<string, ModelPrice>
   }
   return out
 }
+
+/** What LiteLLM says about a model besides its price (migration 0087 columns). */
+export type LiteLlmModelInfo = {
+  /** Google's announced retirement date, YYYY-MM-DD, or null. */
+  retiresOn: string | null
+  /** The model Google names as its replacement, or null. */
+  successor: string | null
+  /** LiteLLM's `mode`: chat, image_generation, audio_transcription, ... */
+  modelType: string | null
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** Strips a `gemini/` provider prefix LiteLLM sometimes puts on successors. */
+function bareId(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const id = value.startsWith('gemini/') ? value.slice('gemini/'.length) : value
+  return GEMINI_ID.test(id) ? id : null
+}
+
+/**
+ * Retirement date, replacement and type for every Gemini model in the
+ * LiteLLM file — including ones with no price, since "is it still
+ * available?" does not depend on knowing what it costs.
+ */
+export function parseLiteLlmModelInfo(json: unknown): Record<string, LiteLlmModelInfo> {
+  const out: Record<string, LiteLlmModelInfo> = {}
+  if (!isRecord(json)) return out
+  for (const [key, entry] of Object.entries(json)) {
+    if (!key.startsWith('gemini/') || !isRecord(entry)) continue
+    const id = key.slice('gemini/'.length)
+    if (!GEMINI_ID.test(id)) continue
+    const date = typeof entry.deprecation_date === 'string' ? entry.deprecation_date.slice(0, 10) : null
+    out[id] = {
+      retiresOn: date && ISO_DAY.test(date) ? date : null,
+      successor: bareId(entry.successor_model),
+      modelType: typeof entry.mode === 'string' && entry.mode.length <= 40 ? entry.mode : null,
+    }
+  }
+  return out
+}

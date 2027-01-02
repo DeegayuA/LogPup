@@ -1179,6 +1179,15 @@ export const aiModels = pgTable('ai_models', {
   firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  // Migration 0087 — availability, from the same LiteLLM file as the prices.
+  // Google's announced retirement date (deprecation_date).
+  retiresOn: date('retires_on', { mode: 'string' }),
+  // The model Google names as its replacement (successor_model).
+  successor: text('successor'),
+  // LiteLLM's `mode`: chat, image_generation, audio_transcription, ...
+  modelType: text('model_type'),
+  // Recomputed daily: false once retired, or once Google stops listing it.
+  available: boolean('available').notNull().default(true),
 })
 
 // One row per price list ('litellm', 'openrouter'): the ETag that makes the

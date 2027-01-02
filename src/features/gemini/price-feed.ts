@@ -1,10 +1,12 @@
 import { after } from 'next/server'
 
 import {
+  parseLiteLlmModelInfo,
   parseLiteLlmPrices,
   parseOpenRouterPrices,
   type EstimatedPrices,
 } from '@/features/gemini/estimated-prices'
+import type { ModelStatuses } from '@/features/gemini/model-status'
 import { dbPriceStore, type PriceSource, type PriceStore } from '@/features/gemini/price-store'
 
 /**
@@ -58,8 +60,12 @@ async function refreshSource(
   const claim = await store.claim(source)
   if (!claim) return 'skipped'
   try {
-    // An ETag is only worth sending if the prices it vouches for are stored.
-    const etag = claim.etag && (await store.hasPricesFrom(source)) ? claim.etag : null
+    // An ETag is only worth sending if what it vouches for is stored: the
+    // prices, and for LiteLLM also the availability facts (absent on a
+    // database that had prices before migration 0087 added them).
+    const stored =
+      (await store.hasPricesFrom(source)) && (source !== 'litellm' || (await store.hasModelInfo()))
+    const etag = claim.etag && stored ? claim.etag : null
     const res = await fetchImpl(source === 'litellm' ? LITELLM_URL : OPENROUTER_URL, {
       headers: etag ? { 'If-None-Match': etag } : {},
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -74,6 +80,7 @@ async function refreshSource(
     const prices = source === 'litellm' ? parseLiteLlmPrices(body) : parseOpenRouterPrices(body)
     if (Object.keys(prices).length === 0) throw new Error('No Gemini prices found in the list')
     await store.savePrices(source, prices)
+    if (source === 'litellm') await store.saveModelInfo(parseLiteLlmModelInfo(body))
     await store.finish(source, { kind: 'changed', etag: res.headers.get('etag') })
     return 'changed'
   } catch (error) {
@@ -88,36 +95,53 @@ export function createPriceFeed(deps: {
   fetchImpl: FetchLike
   schedule: Schedule
 }) {
-  let memo: { at: number; prices: EstimatedPrices } | null = null
+  type Held = { prices: EstimatedPrices; statuses: ModelStatuses }
+  let memo: ({ at: number } & Held) | null = null
 
-  /** LiteLLM first so OpenRouter only fills what is left. */
+  /**
+   * LiteLLM first so OpenRouter only fills what is left. Availability is
+   * recomputed on every run that was due (not only when a list changed): a
+   * retirement date passes whether or not anybody edited the file.
+   */
   async function refresh(): Promise<void> {
     const results = [
       await refreshSource(deps.store, deps.fetchImpl, 'litellm'),
       await refreshSource(deps.store, deps.fetchImpl, 'openrouter'),
     ]
-    if (results.includes('changed')) memo = null
+    if (results.some((r) => r !== 'skipped')) {
+      await deps.store.recomputeAvailability().catch(() => undefined)
+      memo = null
+    }
   }
 
-  async function getEstimatedPrices(now: number = Date.now()): Promise<EstimatedPrices> {
-    if (memo !== null && now - memo.at < PRICE_READ_TTL_MS) return memo.prices
-    let prices: EstimatedPrices
+  /** One read of ai_models serves both prices and availability. */
+  async function load(now: number): Promise<Held> {
+    if (memo !== null && now - memo.at < PRICE_READ_TTL_MS) return memo
     try {
-      prices = await deps.store.readPrices()
+      const { prices, statuses } = await deps.store.readModels()
+      memo = { at: now, prices, statuses }
     } catch {
       // Table missing (migration not applied here) or DB unreachable: keep
       // whatever was held, try again after the TTL, and skip the refresh.
-      prices = memo?.prices ?? {}
-      memo = { at: now, prices }
-      return prices
+      memo = { at: now, prices: memo?.prices ?? {}, statuses: memo?.statuses ?? {} }
+      return memo
     }
-    memo = { at: now, prices }
     deps.schedule(refresh)
-    return prices
+    return memo
+  }
+
+  async function getEstimatedPrices(now: number = Date.now()): Promise<EstimatedPrices> {
+    return (await load(now)).prices
+  }
+
+  /** Availability per model (model-status.ts). Unknown models are absent, i.e. usable. */
+  async function getModelStatuses(now: number = Date.now()): Promise<ModelStatuses> {
+    return (await load(now)).statuses
   }
 
   return {
     getEstimatedPrices,
+    getModelStatuses,
     refresh,
     /** Test seam. */
     reset() {
@@ -137,3 +161,9 @@ const feed = createPriceFeed({
  * priceForModel / estimateCostUsd as `estimates`.
  */
 export const getEstimatedPrices = feed.getEstimatedPrices
+
+/**
+ * Whether each known model is still usable (retired, gone from Google, or the
+ * wrong type). Read with isUsableFor / usableChoices in model-status.ts.
+ */
+export const getModelStatuses = feed.getModelStatuses

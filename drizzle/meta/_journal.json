@@ -575,6 +575,13 @@
       "when": 1793059800000,
       "tag": "0086_ai_models",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1793059860000,
+      "tag": "0087_ai_model_status",
+      "breakpoints": true
     }
   ]
 }
